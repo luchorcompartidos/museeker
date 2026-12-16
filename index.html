@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="v0.0.3">
+<meta name="app-version" content="v0.0.4">
 <title>Museeker</title>
 <meta name="description" content="Descubrí artistas, discos y canciones encadenando criterios.">
 <meta name="theme-color" content="#15181D">
@@ -65,6 +65,10 @@ h2{margin:0;font-family:'Space Grotesk',sans-serif}
 .sw{width:52px;height:30px;flex:none;border-radius:999px;border:none;padding:3px;display:flex;background:#3A3F49;justify-content:flex-start}
 .sw.on{background:#4FC3B5;justify-content:flex-end}
 .sw span{width:24px;height:24px;border-radius:50%;background:#F2F2EE;display:block}
+.cvi{width:100%;height:44px;border-radius:10px;border:1px solid #3A3F49;background:#111317;color:#F2F2EE;padding:0 12px;font-size:15px;font-family:inherit;min-width:0;flex:1 1 220px}
+.cvi:focus-visible{outline:2px solid #F5B841;outline-offset:2px}
+.gch{height:32px;padding:0 10px;border-radius:999px;border:1px solid #4A3A44;background:transparent;color:#E58BB0;font-size:13px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
 .netf{display:flex;gap:10px;flex-wrap:wrap;max-width:680px}
 .netf input{flex:1 1 240px;min-width:0;height:48px;border-radius:12px;border:1px solid #3A3F49;background:#111317;color:#F2F2EE;padding:0 14px;font-size:16px;font-family:inherit}
 .netf input:focus-visible{outline:2px solid #F5B841;outline-offset:2px}
@@ -85,7 +89,7 @@ header .vs-ver.new{border-color:#F5B841;color:#F5B841}
     <div class="brand">
       <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F5B841" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l5.5 5.5"/><path d="M9 13V7.5l3.5-1v5"/><circle cx="8" cy="13" r="1.3"/><circle cx="11.5" cy="11.5" r="1.3"/></svg>
       <b class="disp">Museeker</b>
-      <span class="pill">Prototipo · red de músicos con datos reales</span>
+      <span class="pill">Prototipo · datos reales</span>
       <button id="verBtn" class="vs-ver" type="button">v—</button>
     </div>
     <nav id="nav" aria-label="Secciones"></nav>
@@ -113,44 +117,65 @@ function set(p) {
   if (p.screen) window.scrollTo(0, 0);
 }
 
-// ===== Datos de ejemplo =====
+// ===== Criterios: catálogo y valores elegidos =====
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const q = encodeURIComponent;
 const COLORS = { gusto: "#F5B841", genero: "#E58BB0", idioma: "#8FA8F5", origen: "#4FC3B5", red: "#C79BF2" };
 const CATALOG = {
-  gusto: { label: "Gusto", value: "Me gustan Spinetta y Soda Stereo", short: "Spinetta, Soda Stereo", hint: "Artistas que te gustan" },
-  genero: { label: "Género", value: "Rock progresivo y rock alternativo", short: "Rock progresivo", hint: "Uno o varios géneros" },
-  idioma: { label: "Idioma", value: "Que canten en castellano", short: "Castellano", hint: "Idioma de las letras" },
-  origen: { label: "Procedencia", value: "Artistas de Argentina", short: "Argentina", hint: "País o región" },
-  red: { label: "Red de músicos", value: "Proyectos donde tocó o produjo Luis Alberto Spinetta", short: "Spinetta", hint: "Bandas y proyectos de un músico o productor" },
+  gusto: { label: "Gusto", hint: "Artistas que te gustan" },
+  genero: { label: "Género", hint: "Uno o varios géneros" },
+  idioma: { label: "Idioma", hint: "Idioma de las letras" },
+  origen: { label: "Procedencia", hint: "País, región, provincia o ciudad" },
+  red: { label: "Red de músicos", hint: "Bandas y proyectos de un músico o productor" },
 };
-const RESULTS = [
-  { type: "disco", title: "Almendra", subtitle: "Almendra · 1969", why: "Red: primera banda de Spinetta · Argentina · castellano", net: true },
-  { type: "disco", title: "Artaud", subtitle: "Pescado Rabioso · 1973", why: "Red: Spinetta compuso y grabó el disco · rock progresivo", net: true },
-  { type: "disco", title: "El jardín de los presentes", subtitle: "Invisible · 1976", why: "Red: trío de Spinetta con Pomo Lorenzo y Machi Rufino", net: true },
-  { type: "disco", title: "Alma de diamante", subtitle: "Spinetta Jade · 1980", why: "Red: proyecto de Spinetta con fusión y jazz", net: true },
-  { type: "artista", title: "Spinetta y los Socios del Desierto", subtitle: "Trío · años 90", why: "Red: Spinetta con Marcelo Torres y Daniel Wirtz", net: true },
-  { type: "artista", title: "Fricción", subtitle: "Banda de Richard Coleman", why: "Gusto: Soda Stereo · Gustavo Cerati tocó en la banda", net: false },
-  { type: "cancion", title: "Muchacha (ojos de papel)", subtitle: "Almendra · 1969", why: "Red: Spinetta · castellano · Argentina", net: true },
-  { type: "cancion", title: "Bajan", subtitle: "Pescado Rabioso · Artaud", why: "Red: Spinetta · rock progresivo", net: true },
-  { type: "cancion", title: "Durazno sangrando", subtitle: "Invisible · 1975", why: "Red: Spinetta · castellano", net: true },
-];
-const TYPE = { disco: ["Disco", "#2C2416", "#F5B841"], artista: ["Artista", "#16292A", "#4FC3B5"], cancion: ["Canción", "#251C2E", "#C79BF2"] };
+// Idiomas: código ISO 639-3 (MusicBrainz) → [nombre, ítem de Wikidata]
+const LANGS = { spa: ["Castellano", "Q1321"], eng: ["Inglés", "Q1860"], por: ["Portugués", "Q5146"], fra: ["Francés", "Q150"], ita: ["Italiano", "Q652"] };
+// Países: nombre → [código ISO (MusicBrainz), ítem de Wikidata]
+const COUNTRIES = { Argentina: ["AR", "Q414"], Uruguay: ["UY", "Q77"], Chile: ["CL", "Q298"], Paraguay: ["PY", "Q733"], Bolivia: ["BO", "Q750"], Brasil: ["BR", "Q155"], "Perú": ["PE", "Q419"], Colombia: ["CO", "Q739"], Venezuela: ["VE", "Q717"], Ecuador: ["EC", "Q736"], "México": ["MX", "Q96"], Cuba: ["CU", "Q241"], "España": ["ES", "Q29"], "Estados Unidos": ["US", "Q30"], "Reino Unido": ["GB", "Q145"] };
+const LATAM = ["Argentina", "Uruguay", "Chile", "Paraguay", "Bolivia", "Brasil", "Perú", "Colombia", "Venezuela", "Ecuador", "México", "Cuba"];
+const REGIONS = { "Cono Sur": ["Argentina", "Uruguay", "Chile", "Paraguay"], "Latinoamérica": LATAM };
+const countriesOf = (v) => REGIONS[v] || (COUNTRIES[v] ? [v] : []);
+// Géneros: nombre en castellano → [tag de MusicBrainz, id de género de Deezer (o 0)]
+const GENRES = { "Rock": ["rock", 152], "Rock nacional": ["rock nacional", 152], "Rock progresivo": ["progressive rock", 0], "Rock alternativo": ["alternative rock", 85], "Pop": ["pop", 132], "Pop rock": ["pop rock", 132],
+  "Indie": ["indie", 85], "Punk": ["punk", 0], "Metal": ["heavy metal", 464], "Blues": ["blues", 153], "Jazz": ["jazz", 129], "Folklore": ["folklore", 466], "Tango": ["tango", 0], "Cumbia": ["cumbia", 197],
+  "Reggae": ["reggae", 144], "Ska": ["ska", 0], "Hip hop": ["hip hop", 116], "Trap": ["trap", 116], "Electrónica": ["electronic", 106], "Funk": ["funk", 169], "Psicodelia": ["psychedelic rock", 0], "Clásica": ["classical", 98] };
+const DEF_CV = { gusto: "Luis Alberto Spinetta, Soda Stereo", genero: "Rock progresivo, Rock alternativo", idioma: "spa", origen: "Argentina", lugar: "", red: "Luis Alberto Spinetta" };
+S.cv = { ...DEF_CV, origen: S.region && S.region !== "Cualquier lugar" ? S.region : DEF_CV.origen, ...(S.redName ? { red: S.redName } : {}), ...(S.cv || {}) };
+const splitList = (v) => String(v || "").split(/\s*(?:,|;|\s+y\s+)\s*/i).map((x) => x.trim()).filter(Boolean);
+function short(k) {
+  const v = S.cv;
+  if (k === "idioma") return (LANGS[v.idioma] || ["?"])[0];
+  if (k === "origen") return [v.lugar, v.origen].filter(Boolean).join(", ") || "Cualquier lugar";
+  return splitList(v[k]).join(", ") || "sin completar";
+}
 const spUrl = (t) => "https://open.spotify.com/search/" + q(t);
 const ytUrl = (t) => "https://www.youtube.com/results?search_query=" + q(t);
 const XICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
 // ===== Pantallas =====
+function editor(k) {
+  const v = S.cv, id = "cv-" + k;
+  if (k === "idioma") return `<select id="${id}" data-cv="idioma" aria-label="Idioma">${Object.entries(LANGS).map(([c, [n]]) => `<option value="${c}"${v.idioma === c ? " selected" : ""}>${n}</option>`).join("")}</select>`;
+  if (k === "origen") {
+    const opts = ["Cualquier lugar", ...Object.keys(REGIONS), ...Object.keys(COUNTRIES)].map((n) => `<option${v.origen === n ? " selected" : ""}>${esc(n)}</option>`).join("");
+    return `<div style="display:flex;flex-wrap:wrap;gap:8px"><select id="${id}" data-cv="origen" aria-label="País o región">${opts}</select>
+      <input class="cvi" data-cv="lugar" value="${esc(v.lugar)}" placeholder="Provincia o ciudad (opcional)" aria-label="Provincia o ciudad"></div>`;
+  }
+  const ph = { gusto: "Ej.: Spinetta, Soda Stereo", genero: "Ej.: Rock progresivo, Folklore", red: "Ej.: Luis Alberto Spinetta" }[k];
+  const chips = k === "genero" ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${Object.keys(GENRES).filter((g) => !splitList(v.genero).map(norm).includes(norm(g))).slice(0, 14)
+    .map((g) => `<button class="gch" data-act="addg" data-k="${esc(g)}">+ ${esc(g)}</button>`).join("")}</div>` : "";
+  return `<input id="${id}" class="cvi" data-cv="${k}" value="${esc(v[k])}" placeholder="${ph}" aria-label="${CATALOG[k].label}">${chips}`;
+}
 function vSearch() {
   const n = S.criteria.length, conn = S.mode === "all" ? "Y además" : "O bien";
   const crit = S.criteria.map((k, i) => { const c = CATALOG[k]; return `<div class="col" style="gap:8px">
       ${i ? `<div class="conn"><span></span>${conn}</div>` : ""}
-      <div class="card crit"><span class="dot" style="background:${COLORS[k]}"></span>
-        <div style="flex:1 1 auto;min-width:0"><div class="lbl">${esc(c.label)}</div><div style="font-weight:500">${esc(c.value)}</div></div>
+      <div class="card crit" style="align-items:flex-start"><span class="dot" style="background:${COLORS[k]};margin-top:5px"></span>
+        <div style="flex:1 1 auto;min-width:0"><div class="lbl" style="margin-bottom:6px">${esc(c.label)} <span style="text-transform:none;letter-spacing:0">· ${esc(c.hint)}</span></div>${editor(k)}</div>
         <button class="x" data-act="rm" data-k="${k}" aria-label="Quitar criterio ${esc(c.label)}">${XICON}</button></div></div>`; }).join("");
   const adds = Object.keys(CATALOG).filter((k) => !S.criteria.includes(k)).map((k) => { const c = CATALOG[k]; return `<button class="add" data-act="addc" data-k="${k}">
       <span class="dot" style="background:${COLORS[k]}"></span><span class="col"><span style="font-weight:600">${esc(c.label)}</span><span class="mut" style="font-size:13px">${esc(c.hint)}</span></span></button>`; }).join("");
-  const sum = n === 0 ? "Sin criterios: se muestran sugerencias generales" : n + (n === 1 ? " criterio" : " criterios") + (S.mode === "all" ? ", se cumplen todos" : ", alcanza con uno");
+  const sum = n === 0 ? "Sumá al menos un criterio" : n + (n === 1 ? " criterio" : " criterios") + (S.mode === "all" ? ", se cumplen todos" : ", alcanza con uno");
   return `<section class="col" style="gap:24px">
     <div><h1 style="font-size:40px">Descubrí música encadenando criterios</h1>
       <p class="mut" style="margin:0;max-width:680px">Sumá bloques uno detrás de otro: tus gustos, de dónde es el artista, en qué idioma canta y por qué red de músicos querés tirar del hilo.</p></div>
@@ -164,7 +189,7 @@ function vSearch() {
         </div>
         ${n ? crit : `<div class="mut" style="border:1px dashed #3A3F49;border-radius:14px;padding:28px;text-align:center">Todavía no hay criterios. Sumá el primero desde ${matchMedia("(max-width:860px)").matches ? "abajo" : "la derecha"}.</div>`}
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:8px">
-          <button class="btn" data-act="go" data-k="results">Buscar recomendaciones</button>
+          <button class="btn" data-act="go" data-k="results"${n ? "" : " disabled"}>Buscar recomendaciones</button>
           <span class="mut" style="font-size:13px">${sum}</span></div>
       </div>
       <aside class="side"><h2 style="font-size:17px">Sumar un criterio</h2>
@@ -173,27 +198,17 @@ function vSearch() {
     </div></section>`;
 }
 function vResults() {
-  const list = RESULTS.filter((r) => S.tab === "todos" || r.type === S.tab);
-  const chips = S.criteria.map((k) => `<span class="chip" style="border-color:${COLORS[k]}">${esc(CATALOG[k].label)}: ${esc(CATALOG[k].short)}</span>`).join("");
-  const tabs = [["todos", "Todo"], ["artista", "Artistas"], ["disco", "Discos"], ["cancion", "Canciones"]].map(([id, l]) =>
-    `<button class="tab ${S.tab === id ? "on" : ""}" role="tab" aria-selected="${S.tab === id}" data-act="tab" data-k="${id}">${l}</button>`).join("");
-  const cards = list.map((r) => { const [tl, bg, fg] = TYPE[r.type], term = r.title + " " + r.subtitle.split(" · ")[0];
-    return `<article class="card res">
-      <div style="display:flex;gap:12px;align-items:center">
-        <div class="cover" aria-hidden="true" style="border-radius:${r.type === "artista" ? "50%" : "10px"};background:${bg};color:${fg}">${esc(r.title.charAt(0))}</div>
-        <div style="min-width:0"><div class="lbl">${tl}</div><div class="disp" style="font-weight:700;font-size:18px;line-height:1.2">${esc(r.title)}</div><div class="sub" style="font-size:14px">${esc(r.subtitle)}</div></div></div>
-      <div class="why"><b>Por qué: </b>${esc(r.why)}</div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:auto">
-        ${S.platform !== "youtube" ? `<a class="lk sp" href="${spUrl(term)}" target="_blank" rel="noopener">Abrir en Spotify</a>` : ""}
-        ${S.platform !== "spotify" ? `<a class="lk yt" href="${ytUrl(term)}" target="_blank" rel="noopener">Abrir en YouTube</a>` : ""}
-        ${r.net ? `<button class="ghost" style="height:40px;font-size:14px" data-act="netq" data-k="Luis Alberto Spinetta">Ver red de músicos</button>` : ""}</div></article>`; }).join("");
+  const ks = S.criteria, tab = ks.includes(S.tab) ? S.tab : "todos";
+  const chips = ks.map((k) => `<span class="chip" style="border-color:${COLORS[k]}">${esc(CATALOG[k].label)}: ${esc(short(k))}</span>`).join("");
+  const tabs = [["todos", "Todo"], ...ks.map((k) => [k, CATALOG[k].label])].map(([id, l]) =>
+    `<button class="tab ${tab === id ? "on" : ""}" role="tab" aria-selected="${tab === id}" data-act="tab" data-k="${id}">${esc(l)}</button>`).join("");
   return `<section class="col" style="gap:20px">
     <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px">
       <div><h1 style="font-size:34px">Recomendaciones</h1><div style="display:flex;flex-wrap:wrap;gap:6px">${chips || '<span class="mut" style="font-size:13px">Sin criterios</span>'}</div></div>
       <button class="ghost" data-act="go" data-k="search">Editar criterios</button></div>
-    <div role="tablist" aria-label="Tipo de resultado" style="display:flex;flex-wrap:wrap;gap:6px">${tabs}</div>
-    <div class="grid">${cards}</div>
-    <p class="mut" style="margin:0;font-size:13px">${list.length} ${list.length === 1 ? "resultado" : "resultados"} · Fuentes previstas, todas sin claves: MusicBrainz (red de músicos y productores), ListenBrainz (similares), Deezer (géneros y vista previa), Wikidata (país e idioma). Spotify y YouTube, solo para escuchar.</p>
+    <div role="tablist" aria-label="Criterio" style="display:flex;flex-wrap:wrap;gap:6px">${tabs}</div>
+    <div id="resBody" class="col" style="gap:22px"></div>
+    <p class="mut" style="margin:0;font-size:13px">Por ahora se ve lo que arma cada criterio por separado; combinarlos («todos» o «alguno») llega en la próxima etapa. Fuentes sin claves: <a href="https://listenbrainz.org" target="_blank" rel="noopener">ListenBrainz</a> (similares), <a href="https://www.deezer.com" target="_blank" rel="noopener">Deezer</a> y <a href="https://musicbrainz.org" target="_blank" rel="noopener">MusicBrainz</a> (géneros, procedencia e idioma de los discos), <a href="https://www.wikidata.org" target="_blank" rel="noopener">Wikidata</a> (país e idioma). Spotify y YouTube, solo para escuchar.</p>
   </section>`;
 }
 // ===== Red de músicos con datos reales: MusicBrainz (Etapa 2) =====
@@ -368,6 +383,190 @@ async function loadMates(alive, id) {
   }
 }
 
+
+// ===== Criterios con datos reales (Etapa 3): ListenBrainz, Deezer, MusicBrainz y Wikidata =====
+// Misma caché que MusicBrainz (IndexedDB, clave = URL). Estas fuentes no piden 1 consulta por segundo.
+function srcFetch(url, ttlDays, load) {
+  if (memo.has(url)) return memo.get(url);
+  const p = (async () => {
+    const hit = await cacheGet(url);
+    if (hit && Date.now() - hit.t < ttlDays * DAY) return hit.d;
+    try { const d = await load(url); cachePut(url, { t: Date.now(), d }); return d; }
+    catch (e) { if (hit) return hit.d; throw e; }
+  })();
+  memo.set(url, p); p.catch(() => memo.delete(url));
+  return p;
+}
+async function getJSON(url, src) {
+  let r;
+  try { r = await fetch(url, { headers: { Accept: "application/json" } }); } catch (e) { throw new Error(src + ": sin conexión"); }
+  if (!r.ok) throw new Error(src + ": error " + r.status);
+  return r.json();
+}
+let jpN = 0;
+function jsonp(url) { // Deezer no permite CORS: se pide con output=jsonp
+  return new Promise((res, rej) => {
+    const cb = "__dz" + (++jpN) + "_" + Date.now(), s = document.createElement("script");
+    const done = (fn, v) => { clearTimeout(t); delete window[cb]; s.remove(); fn(v); };
+    const t = setTimeout(() => done(rej, new Error("Deezer: no respondió")), 12000);
+    window[cb] = (d) => d && d.error ? done(rej, new Error("Deezer: " + (d.error.message || "error"))) : done(res, d);
+    s.onerror = () => done(rej, new Error("Deezer: sin conexión"));
+    s.src = url + (url.includes("?") ? "&" : "?") + "output=jsonp&callback=" + cb;
+    document.head.appendChild(s);
+  });
+}
+const dzFetch = (path) => srcFetch("https://api.deezer.com/" + path, 7, jsonp);
+const wdFetch = (sparql) => srcFetch("https://query.wikidata.org/sparql?format=json&query=" + q(sparql), 14, (u) => getJSON(u, "Wikidata"));
+const LB_ALG = "session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30";
+async function lbSimilar(mbid) { // primero la API de similares de ListenBrainz; si falla, la de radio por artista
+  try {
+    const d = await srcFetch(`https://labs.api.listenbrainz.org/similar-artists/json?artist_mbids=${mbid}&algorithm=${LB_ALG}`, 14, (u) => getJSON(u, "ListenBrainz"));
+    const flat = (Array.isArray(d) ? d.flat(2) : []).filter((x) => x && x.artist_mbid && x.artist_mbid !== mbid);
+    if (flat.length) return flat.sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 25).map((x) => ({ mbid: x.artist_mbid, name: x.name || x.artist_name, det: x.comment || "" }));
+  } catch (e) { /* se prueba la otra */ }
+  const d = await srcFetch(`https://api.listenbrainz.org/1/lb-radio/artist/${mbid}?mode=easy&max_similar_artists=25&max_recordings_per_artist=1&pop_begin=0&pop_end=100`, 14, (u) => getJSON(u, "ListenBrainz"));
+  return Object.entries(d || {}).filter(([k]) => k !== mbid).map(([k, v]) => { const r = (Array.isArray(v) ? v[0] : v) || {};
+    return { mbid: k, name: r.similar_artist_name || r.artist_name || "", listens: r.total_listen_count || 0 }; })
+    .filter((x) => x.name).sort((a, b) => b.listens - a.listens).slice(0, 25);
+}
+const mbArtistDet = (a) => [TYPE_ES[a.type] || "", a.area && a.area.name || a.country || "", years(a["life-span"] || {}), a.disambiguation || ""].filter(Boolean).join(" · ");
+const fmtN = (n) => Number(n).toLocaleString("es-AR");
+async function mbFirst(name) { const d = await mbFetch("artist?query=" + q(name) + "&limit=1", 7); return (d.artists || [])[0] || null; }
+function wdArtists(where, why) { // artistas con id de MusicBrainz en Wikidata, los más conocidos primero (más wikis)
+  return wdFetch(`SELECT DISTINCT ?a ?aLabel ?mbid ?l ?c WHERE { ${where} ?a wdt:P434 ?mbid; wikibase:sitelinks ?l. SERVICE wikibase:label { bd:serviceParam wikibase:language "es,en". } } ORDER BY DESC(?l) LIMIT 80`)
+    .then((d) => (d.results && d.results.bindings || []).map((b) => ({ mbid: b.mbid.value, name: b.aLabel.value, wd: b.a.value, l: +b.l.value, c: b.c && b.c.value.split("/").pop(), why: typeof why === "function" ? why(b) : why }))
+      .filter((x) => !/^Q\d+$/.test(x.name)));
+}
+const QNAME = Object.fromEntries(Object.entries(COUNTRIES).map(([n, [, qid]]) => [qid, n]));
+// Cada constructor devuelve artistas { name, mbid?, det, why, src, pic? } y avisa el paso con step()
+const BUILD = {
+  async gusto(v, step, note) {
+    const out = [], names = splitList(v.gusto).slice(0, 5);
+    if (!names.length) { note("Escribí uno o más artistas que te gusten."); return out; }
+    for (const n of names) {
+      step(`Gusto: buscando «${n}» en MusicBrainz…`);
+      const a = await mbFirst(n); if (!a) { note(`No encontré «${n}» en MusicBrainz.`); continue; }
+      step(`Gusto: artistas parecidos a ${a.name} (ListenBrainz)…`);
+      try { (await lbSimilar(a.id)).forEach((s) => out.push({ name: s.name, mbid: s.mbid, det: s.listens ? fmtN(s.listens) + " escuchas en ListenBrainz" : s.det || "", why: "Parecido a " + a.name, src: "ListenBrainz" })); }
+      catch (e) { note(`No pude traer los parecidos a ${a.name} (${e.message}).`); }
+    }
+    return out;
+  },
+  async genero(v, step, note) {
+    const out = [], list = splitList(v.genero).slice(0, 4), dz = new Set();
+    if (!list.length) { note("Escribí uno o más géneros."); return out; }
+    for (const g of list) {
+      const known = Object.entries(GENRES).find(([n]) => norm(n) === norm(g)), [tag, dzId] = known ? known[1] : [g.toLowerCase(), 0], label = known ? known[0] : g;
+      step(`Género: artistas con la etiqueta «${tag}» en MusicBrainz…`);
+      try { const d = await mbFetch(`artist?query=${q('tag:"' + tag + '"')}&limit=25`, 7); (d.artists || []).forEach((a) => out.push({ name: a.name, mbid: a.id, det: mbArtistDet(a), why: "Etiqueta «" + label + "» en MusicBrainz", src: "MusicBrainz" })); }
+      catch (e) { note(`MusicBrainz no respondió para «${label}» (${e.message}).`); }
+      if (dzId && !dz.has(dzId)) {
+        dz.add(dzId); step(`Género: los más escuchados de «${label}» en Deezer…`);
+        try { const d = await dzFetch(`genre/${dzId}/artists?limit=25`); (d.data || []).forEach((a) => out.push({ name: a.name, det: "", why: "Género «" + label + "» en Deezer", src: "Deezer", pic: a.picture_medium || a.picture })); }
+        catch (e) { note(`Deezer no respondió para «${label}» (${e.message}).`); }
+      }
+    }
+    return out;
+  },
+  async origen(v, step, note) {
+    const out = [], cs = countriesOf(v.origen), lugar = String(v.lugar || "").trim();
+    if (lugar) {
+      step(`Procedencia: artistas de «${lugar}» en MusicBrainz…`);
+      try { const d = await mbFetch(`artist?query=${q('area:"' + lugar + '" OR beginarea:"' + lugar + '"')}&limit=40`, 7);
+        (d.artists || []).filter((a) => !cs.length || cs.some((c) => COUNTRIES[c][0] === a.country) || !a.country)
+          .forEach((a) => out.push({ name: a.name, mbid: a.id, det: mbArtistDet(a), why: "De " + [a["begin-area"] && a["begin-area"].name, a.area && a.area.name].filter(Boolean).filter((x, i, l) => l.indexOf(x) === i).join(", "), src: "MusicBrainz" })); }
+      catch (e) { note(`MusicBrainz no respondió (${e.message}).`); }
+    }
+    if (cs.length) {
+      step(`Procedencia: artistas de ${v.origen} en Wikidata…`);
+      try { (await wdArtists(`VALUES ?c { ${cs.map((c) => "wd:" + COUNTRIES[c][1]).join(" ")} } { ?a wdt:P27 ?c } UNION { ?a wdt:P495 ?c }`, (b) => "De " + (QNAME[b.c.value.split("/").pop()] || v.origen) + " (Wikidata)"))
+        .forEach((x) => out.push({ ...x, det: x.l + " wikis", src: "Wikidata" })); }
+      catch (e) {
+        note(`Wikidata no respondió (${e.message}); uso MusicBrainz.`);
+        for (const c of cs.slice(0, 4)) { try { const d = await mbFetch(`artist?query=${q("country:" + COUNTRIES[c][0])}&limit=25`, 7); (d.artists || []).forEach((a) => out.push({ name: a.name, mbid: a.id, det: mbArtistDet(a), why: "De " + c + " (MusicBrainz)", src: "MusicBrainz" })); } catch (e2) {} }
+      }
+    } else if (!lugar) note("Con «Cualquier lugar» este criterio no filtra nada: elegí un país o una región, o escribí una provincia o ciudad.");
+    return out;
+  },
+  async idioma(v, step, note) {
+    const out = [], [lname, lq] = LANGS[v.idioma] || LANGS.spa;
+    step(`Idioma: artistas que cantan en ${lname.toLowerCase()} (Wikidata)…`);
+    try { (await wdArtists(`{ ?a wdt:P1412 wd:${lq} } UNION { ?a wdt:P407 wd:${lq} }`, "Canta en " + lname.toLowerCase() + " (Wikidata)")).forEach((x) => out.push({ ...x, det: x.l + " wikis", src: "Wikidata" })); }
+    catch (e) { note(`Wikidata no respondió (${e.message}).`); }
+    step(`Idioma: discos en ${lname.toLowerCase()} (MusicBrainz)…`);
+    try { const d = await mbFetch(`release?query=${q("lang:" + (v.idioma || "spa") + " AND primarytype:album")}&limit=80`, 7);
+      for (const r of d.releases || []) { const ac = (r["artist-credit"] || [])[0]; if (ac && ac.artist && !/^various artists$/i.test(ac.artist.name))
+        out.push({ name: ac.artist.name, mbid: ac.artist.id, det: "Disco: " + r.title, why: "Discos en " + lname.toLowerCase() + " (MusicBrainz)", src: "MusicBrainz" }); } }
+    catch (e) { note(`MusicBrainz no respondió (${e.message}).`); }
+    return out;
+  },
+  async red(v, step, note) {
+    const out = [], name = String(v.red || "").trim();
+    if (!name) { note("Escribí un músico, una banda o un productor."); return out; }
+    step(`Red: buscando «${name}» en MusicBrainz…`);
+    const a0 = await mbFirst(name); if (!a0) { note(`No encontré «${name}» en MusicBrainz.`); return out; }
+    step(`Red: bandas y proyectos de ${a0.name}…`);
+    const a = await mbFetch("artist/" + a0.id + "?inc=artist-rels+release-rels+release-group-rels"), rels = a.relations || [];
+    const isGroup = !!a.type && a.type !== "Person" && a.type !== "Character";
+    out.push({ name: a.name, mbid: a.id, det: mbArtistDet(a), why: "El artista de referencia", src: "MusicBrainz" });
+    (isGroup ? membersOf(rels) : groupsOf(rels).filter((b) => b.type !== "is person")).forEach((r) =>
+      out.push({ name: r.name, mbid: r.id, det: [r.kind, r.years.join(", "), r.attrs.join(", ")].filter(Boolean).join(" · "), why: isGroup ? "Integrante de " + a.name : r.kind + " de " + a.name, src: "MusicBrainz" }));
+    prodsOf(rels).length && note(`${a.name} también tiene ${prodsOf(rels).length} producciones o participaciones: miralas en la Red de músicos.`);
+    return out;
+  },
+};
+function dedupe(list) { // el mismo artista puede venir de dos fuentes: se juntan los "por qué"
+  const m = new Map();
+  for (const x of list) {
+    const k = x.mbid || "n:" + norm(x.name), k2 = "n:" + norm(x.name), o = m.get(k) || m.get(k2);
+    if (!o) { const y = { ...x, whys: [x.why], srcs: [x.src] }; m.set(k, y); m.set(k2, y); continue; }
+    if (!o.whys.includes(x.why)) o.whys.push(x.why);
+    if (!o.srcs.includes(x.src)) o.srcs.push(x.src);
+    o.mbid = o.mbid || x.mbid; o.pic = o.pic || x.pic; o.det = o.det || x.det;
+  }
+  return [...new Set(m.values())].sort((a, b) => b.whys.length - a.whys.length);
+}
+const RES = { gen: 0, sig: "", sec: {} };
+const sigOf = () => JSON.stringify([S.criteria, S.criteria.map((k) => k === "origen" ? [S.cv.origen, S.cv.lugar] : S.cv[k])]);
+function runResults(force) {
+  const sig = sigOf(); if (!force && sig === RES.sig) return;
+  const g = ++RES.gen; RES.sig = sig; RES.sec = {};
+  for (const k of S.criteria) {
+    const sec = RES.sec[k] = { items: null, notes: [], err: "", step: "En espera…" };
+    const step = (t) => { if (g === RES.gen) { sec.step = t; paintRes(); } }, note = (t) => { if (g === RES.gen) sec.notes.push(t); };
+    BUILD[k]({ ...S.cv }, step, note).then((l) => { if (g !== RES.gen) return; sec.items = dedupe(l); sec.step = ""; paintRes(); },
+      (e) => { if (g !== RES.gen) return; sec.items = []; sec.err = "No pude armar este criterio (" + (e && e.message || "error") + ")."; sec.step = ""; paintRes(); });
+  }
+  paintRes();
+}
+function resCard(x, k) {
+  const pic = x.pic ? `<img src="${esc(x.pic)}" alt="" width="56" height="56" loading="lazy" style="width:56px;height:56px;border-radius:50%;object-fit:cover;flex:none">`
+    : `<div class="cover" aria-hidden="true" style="border-radius:50%;background:#16292A;color:${COLORS[k]};font-size:20px">${esc(initials(x.name))}</div>`;
+  return `<article class="card res">
+    <div style="display:flex;gap:12px;align-items:center">${pic}
+      <div style="min-width:0"><div class="lbl">Artista</div><div class="disp" style="font-weight:700;font-size:18px;line-height:1.2">${esc(x.name)}</div>${x.det ? `<div class="sub" style="font-size:13px">${esc(x.det)}</div>` : ""}</div></div>
+    <div class="why"><b>Por qué: </b>${esc(x.whys.join(" · "))}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:auto">
+      ${S.platform !== "youtube" ? `<a class="lk sp" href="${spUrl(x.name)}" target="_blank" rel="noopener">Abrir en Spotify</a>` : ""}
+      ${S.platform !== "spotify" ? `<a class="lk yt" href="${ytUrl(x.name)}" target="_blank" rel="noopener">Abrir en YouTube</a>` : ""}
+      ${x.mbid ? `<button class="ghost" style="height:40px;font-size:14px" data-act="netopen" data-k="${esc(x.mbid)}">Ver red de músicos</button>` : ""}</div></article>`;
+}
+function paintRes() {
+  const el = document.getElementById("resBody"); if (!el) return;
+  const tab = S.criteria.includes(S.tab) ? S.tab : "todos";
+  el.innerHTML = S.criteria.filter((k) => tab === "todos" || tab === k).map((k) => {
+    const s = RES.sec[k]; if (!s) return "";
+    const items = s.items || [], max = tab === "todos" ? 12 : 60;
+    return `<div class="col" style="gap:12px"><h2 style="font-size:20px;display:flex;align-items:center;gap:10px"><span class="dot" style="background:${COLORS[k]}"></span>${esc(CATALOG[k].label)}: ${esc(short(k))}
+        ${s.items ? `<span class="mut" style="font-size:14px;font-weight:400;font-family:Inter,sans-serif">${items.length} ${items.length === 1 ? "artista" : "artistas"}</span>` : ""}</h2>
+      ${s.step ? `<div class="netload" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span>${esc(s.step)}</div>` : ""}
+      ${s.err ? `<div class="card" style="padding:12px 16px;border-color:#7A3B3B">${esc(s.err)} <button class="ghost" data-act="resretry">Reintentar</button></div>` : ""}
+      ${s.notes.map((t) => `<p class="mut" style="margin:0;font-size:13px">${esc(t)}</p>`).join("")}
+      ${items.length ? `<div class="grid">${items.slice(0, max).map((x) => resCard(x, k)).join("")}</div>` : s.items && !s.err ? '<p class="mut" style="margin:0">No salió ningún artista con este criterio.</p>' : ""}
+      ${items.length > max ? (tab === "todos" ? `<button class="ghost" style="align-self:flex-start" data-act="tab" data-k="${k}">Ver los ${items.length}</button>` : `<p class="mut" style="margin:0;font-size:13px">Se muestran ${max} de ${items.length}.</p>`) : ""}</div>`;
+  }).join("") || '<p class="mut" style="margin:0">Sumá al menos un criterio en Buscar.</p>';
+}
+
 // ----- Pintado (solo el cuerpo, así no se pierde lo que se escribe en el buscador) -----
 const SUGG = ["Luis Alberto Spinetta", "Charly García", "Gustavo Cerati", "Fito Páez", "Soda Stereo", "Los Redondos"];
 const initials = (n) => String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
@@ -464,6 +663,7 @@ function render() {
     `<button class="nav ${S.screen === id ? "on" : ""}" data-act="go" data-k="${id}"${S.screen === id ? ' aria-current="page"' : ""}>${l}</button>`).join("");
   document.getElementById("app").innerHTML = (VIEWS[S.screen] || vSearch)();
   if (S.screen === "artist") { paintNet(); ensureNet(); }
+  if (S.screen === "results") { paintRes(); runResults(); }
 }
 
 // ===== Acciones =====
@@ -471,23 +671,26 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-act]"); if (!b) return;
   const k = b.dataset.k;
   switch (b.dataset.act) {
-    case "go": set({ screen: k }); break;
+    case "go": set({ screen: k }); if (k === "results") runResults(); break;
+    case "addg": S.cv.genero = [...splitList(S.cv.genero), k].join(", "); set({}); break;
+    case "resretry": runResults(true); break;
     case "rm": set({ criteria: S.criteria.filter((x) => x !== k) }); break;
     case "addc": set({ criteria: [...S.criteria, k] }); break;
     case "mode": set({ mode: k }); break;
     case "tab": set({ tab: k }); break;
     case "plat": set({ platform: k }); break;
     case "known": set({ hideKnown: !S.hideKnown }); break;
-    case "usered": if (NET.a) { S.redName = NET.a.name; applyRed(); } set({ screen: "search", criteria: S.criteria.includes("red") ? S.criteria : [...S.criteria, "red"] }); break;
+    case "usered": if (NET.a) S.cv.red = NET.a.name; set({ screen: "search", criteria: S.criteria.includes("red") ? S.criteria : [...S.criteria, "red"] }); break;
     case "netq": if (S.screen !== "artist") set({ screen: "artist" }); netSearch(k, true); break;
-    case "netopen": NET.started = true; openArtist(k); break;
+    case "netopen": if (S.screen !== "artist") { S.netId = k; NET.started = false; set({ screen: "artist" }); } else { NET.started = true; openArtist(k); } break;
     case "netretry": if (NET.retry) NET.retry(); break;
   }
 });
 document.addEventListener("submit", (e) => { if (e.target.id !== "netForm") return; e.preventDefault(); NET.started = true; netSearch(document.getElementById("netQ").value, false); });
-function applyRed() { if (S.redName) Object.assign(CATALOG.red, { value: "Proyectos donde tocó o produjo " + S.redName, short: S.redName }); }
-applyRed();
 document.addEventListener("change", (e) => { if (e.target.id === "region") set({ region: e.target.value }); });
+// Los valores de cada criterio se guardan al escribir, sin volver a pintar (así no se pierde el foco)
+const onCv = (e) => { const k = e.target.dataset && e.target.dataset.cv; if (!k) return; S.cv[k] = e.target.value; save(); if (k === "genero" && e.type === "change") set({}); };
+document.addEventListener("input", onCv); document.addEventListener("change", onCv);
 window.addEventListener("hashchange", () => { const old = S.netId; fromHash(); if (S.netId !== old && NET.started) openArtist(S.netId); render(); });
 render();
 
