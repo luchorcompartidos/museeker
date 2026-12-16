@@ -495,7 +495,7 @@ async function wdByCountries(qids, extra, why, note, vals = "") {
   if (fails) note(fails === qids.length ? "Wikidata no respondió." : `Wikidata no respondió para ${fails} de ${qids.length} países.`);
   return out.sort((a, b) => b.l - a.l);
 }
-const QNAME = { ...Object.fromEntries(Object.entries(COUNTRIES).map(([n, [, qid]]) => [qid, n])), Q15180: "la Unión Soviética", Q33946: "Checoslovaquia", Q1036: "Uganda", Q962: "Benín", Q1032: "Níger", Q1005: "Gambia", Q971: "República del Congo", Q1030: "Namibia", Q423: "Corea del Norte", Q334: "Singapur", Q889: "Afganistán",
+const QNAME = { ...Object.fromEntries(Object.entries(COUNTRIES).map(([n, [, qid]]) => [qid, n])), Q15180: "la Unión Soviética", Q33946: "Checoslovaquia", Q1036: "Uganda", Q962: "Benín", Q1032: "Níger", Q1005: "Gambia", Q971: "República del Congo", Q1030: "Namibia", Q423: "Corea del Norte", Q334: "Singapur", Q889: "Afganistán", Q810: "Jordania",
   Q16: "Canadá", Q408: "Australia", Q27: "Irlanda", Q664: "Nueva Zelanda", Q45: "Portugal", Q142: "Francia", Q31: "Bélgica", Q38: "Italia", Q774: "Guatemala", Q800: "Costa Rica", Q1183: "Puerto Rico", Q786: "República Dominicana", Q783: "Honduras", Q792: "El Salvador", Q811: "Nicaragua", Q804: "Panamá" };
 // Cada constructor devuelve artistas { name, mbid?, det, why, src, pic? } y avisa el paso con step()
 const BUILD = {
@@ -550,7 +550,7 @@ const BUILD = {
     return out;
   },
   async idioma(v, step, note) {
-    const out = [], [lname, lq] = LANGS[v.idioma] || LANGS.spa;
+    const out = [], [lfull, lq] = LANGS[v.idioma] || LANGS.spa, lname = lfull.replace(/\s*\(.*\)$/, "");
     step(`Idioma: artistas que cantan en ${lname.toLowerCase()} (Wikidata)…`);
     try { (await wdByCountries(LANG_C[v.idioma || "spa"].split(" ").slice(0, 8), `wdt:P1412 ?lg; `,
       (b) => b.k && b.k.value === "g" ? "Banda de " + (QNAME[b.c.value.split("/").pop()] || "un país donde se habla " + lname.toLowerCase()) + " (Wikidata)" : "Canta en " + lname.toLowerCase() + " (Wikidata)", note,
@@ -657,7 +657,7 @@ function checkCrit(k, o, f) { // devuelve los "por qué" que salen de los datos 
     return ["Es de " + hit];
   }
   if (k === "idioma") {
-    const code = v.idioma || "spa", [ln, lq] = LANGS[code] || LANGS.spa, lc = LANG_C[code].split(" "), qs = (f && f.cs) || [];
+    const code = v.idioma || "spa", [lf, lq] = LANGS[code] || LANGS.spa, ln = lf.replace(/\s*\(.*\)$/, ""), lc = LANG_C[code].split(" "), qs = (f && f.cs) || [];
     const ctry = qs.find((x) => lc.includes(x)) || (o.c && lc.includes(o.c) ? o.c : "") || (o.cc && Object.entries(COUNTRIES).find(([, [iso, qid]]) => iso === o.cc && lc.includes(qid)) || [, [, ""]])[1][1];
     if (ctry) return [`Es de ${QNAME[ctry] || "un país"}, donde se habla ${ln.toLowerCase()}`];
     if (!qs.length && !o.cc && f && f.lgs.some((x) => lq.split(" ").includes(x))) return [`Habla ${ln.toLowerCase()} (Wikidata)`];
