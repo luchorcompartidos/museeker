@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="v0.0.1">
+<meta name="app-version" content="v0.0.2">
 <title>Museeker</title>
 <meta name="description" content="Descubrí artistas, discos y canciones encadenando criterios.">
 <meta name="theme-color" content="#15181D">
@@ -65,6 +65,14 @@ h2{margin:0;font-family:'Space Grotesk',sans-serif}
 .sw{width:52px;height:30px;flex:none;border-radius:999px;border:none;padding:3px;display:flex;background:#3A3F49;justify-content:flex-start}
 .sw.on{background:#4FC3B5;justify-content:flex-end}
 .sw span{width:24px;height:24px;border-radius:50%;background:#F2F2EE;display:block}
+.netf{display:flex;gap:10px;flex-wrap:wrap;max-width:680px}
+.netf input{flex:1 1 240px;min-width:0;height:48px;border-radius:12px;border:1px solid #3A3F49;background:#111317;color:#F2F2EE;padding:0 14px;font-size:16px;font-family:inherit}
+.netf input:focus-visible{outline:2px solid #F5B841;outline-offset:2px}
+.lnk{background:none;border:none;padding:0;color:#F2F2EE;font:inherit;font-weight:inherit;text-align:left;text-decoration:underline;text-decoration-color:#4A505C;text-underline-offset:3px}
+.lnk:hover{color:#F5B841;text-decoration-color:#F5B841}.lnk.tl{color:#4FC3B5}
+.netload{display:flex;align-items:center;gap:10px;color:#C9CDD4;font-size:14px}
+.spin{width:16px;height:16px;border-radius:50%;border:2px solid #3A3F49;border-top-color:#F5B841;animation:sp 1s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
 select{height:44px;border-radius:10px;border:1px solid #3A3F49;background:#111317;color:#F2F2EE;padding:0 12px;font-size:15px;max-width:320px}
 header .vs-ver{background:transparent;border-color:#3A3F49;color:#A3A8B3}
 header .vs-ver.new{border-color:#F5B841;color:#F5B841}
@@ -77,7 +85,7 @@ header .vs-ver.new{border-color:#F5B841;color:#F5B841}
     <div class="brand">
       <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#F5B841" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l5.5 5.5"/><path d="M9 13V7.5l3.5-1v5"/><circle cx="8" cy="13" r="1.3"/><circle cx="11.5" cy="11.5" r="1.3"/></svg>
       <b class="disp">Museeker</b>
-      <span class="pill">Prototipo · datos de ejemplo</span>
+      <span class="pill">Prototipo · red de músicos con datos reales</span>
       <button id="verBtn" class="vs-ver" type="button">v—</button>
     </div>
     <nav id="nav" aria-label="Secciones"></nav>
@@ -93,12 +101,14 @@ const DEF = { screen: "search", criteria: ["gusto", "origen", "red"], mode: "all
 let S = { ...DEF };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) {}
 const SCREENS = ["search", "results", "artist", "prefs"];
-const fromHash = () => { const h = location.hash.slice(1); if (SCREENS.includes(h)) S.screen = h; };
+const fromHash = () => { const [h, id] = location.hash.slice(1).split("/"); if (SCREENS.includes(h)) S.screen = h; if (h === "artist" && /^[0-9a-f-]{36}$/.test(id || "")) S.netId = id; };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 fromHash();
 function set(p) {
   Object.assign(S, p);
-  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
-  if (p.screen && location.hash.slice(1) !== p.screen) history.replaceState(null, "", "#" + p.screen);
+  save();
+  const hh = p.screen === "artist" && S.netId ? "artist/" + S.netId : p.screen;
+  if (p.screen && location.hash.slice(1) !== hh) history.replaceState(null, "", "#" + hh);
   render();
   if (p.screen) window.scrollTo(0, 0);
 }
@@ -126,20 +136,6 @@ const RESULTS = [
   { type: "cancion", title: "Durazno sangrando", subtitle: "Invisible · 1975", why: "Red: Spinetta · castellano", net: true },
 ];
 const TYPE = { disco: ["Disco", "#2C2416", "#F5B841"], artista: ["Artista", "#16292A", "#4FC3B5"], cancion: ["Canción", "#251C2E", "#C79BF2"] };
-const PROJECTS = [
-  ["Almendra", "1967–1970 · guitarra y voz · fundador"],
-  ["Pescado Rabioso", "1971–1973 · guitarra y voz · fundador"],
-  ["Invisible", "1973–1977 · guitarra y voz · fundador"],
-  ["Spinetta Jade", "1980–1985 · guitarra y voz · fundador"],
-  ["Spinetta y los Socios del Desierto", "Años 90 · trío"],
-];
-const MATES = [
-  ["Emilio del Guercio", "Almendra", "Aquelarre"],
-  ["Rodolfo García", "Almendra", "Aquelarre"],
-  ["Edelmiro Molinari", "Almendra", "Color Humano"],
-  ["David Lebón", "Pescado Rabioso", "Serú Girán"],
-  ["Pomo Lorenzo", "Invisible", "Pescado Rabioso"],
-];
 const spUrl = (t) => "https://open.spotify.com/search/" + q(t);
 const ytUrl = (t) => "https://www.youtube.com/results?search_query=" + q(t);
 const XICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -190,7 +186,7 @@ function vResults() {
       <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:auto">
         ${S.platform !== "youtube" ? `<a class="lk sp" href="${spUrl(term)}" target="_blank" rel="noopener">Abrir en Spotify</a>` : ""}
         ${S.platform !== "spotify" ? `<a class="lk yt" href="${ytUrl(term)}" target="_blank" rel="noopener">Abrir en YouTube</a>` : ""}
-        ${r.net ? `<button class="ghost" style="height:40px;font-size:14px" data-act="go" data-k="artist">Ver red de músicos</button>` : ""}</div></article>`; }).join("");
+        ${r.net ? `<button class="ghost" style="height:40px;font-size:14px" data-act="netq" data-k="Luis Alberto Spinetta">Ver red de músicos</button>` : ""}</div></article>`; }).join("");
   return `<section class="col" style="gap:20px">
     <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px">
       <div><h1 style="font-size:34px">Recomendaciones</h1><div style="display:flex;flex-wrap:wrap;gap:6px">${chips || '<span class="mut" style="font-size:13px">Sin criterios</span>'}</div></div>
@@ -200,26 +196,245 @@ function vResults() {
     <p class="mut" style="margin:0;font-size:13px">${list.length} ${list.length === 1 ? "resultado" : "resultados"} · Fuentes previstas, todas sin claves: MusicBrainz (red de músicos y productores), ListenBrainz (similares), Deezer (géneros y vista previa), Wikidata (país e idioma). Spotify y YouTube, solo para escuchar.</p>
   </section>`;
 }
-function vArtist() {
-  const yt = S.platform === "youtube", ll = yt ? "Escuchar en YouTube" : "Escuchar en Spotify";
-  const proj = PROJECTS.map(([n, d]) => `<div class="card" style="display:flex;align-items:center;gap:14px;padding:12px 16px">
-      <span class="dot" style="width:10px;height:10px;background:#F5B841"></span>
-      <div style="flex:1 1 auto;min-width:0"><div style="font-weight:600">${esc(n)}</div><div class="mut" style="font-size:13px">${esc(d)}</div></div>
-      <a href="${yt ? ytUrl(n) : spUrl(n)}" target="_blank" rel="noopener" style="font-size:14px;white-space:nowrap">${ll}</a></div>`).join("");
-  const mates = MATES.map(([n, w, o]) => `<div class="col" style="gap:4px;border-bottom:1px solid #2A2E36;padding-bottom:10px">
-      <div style="font-weight:600">${esc(n)} <span class="mut" style="font-weight:400;font-size:13px">· en ${esc(w)}</span></div>
-      <div class="sub" style="font-size:13px">También en: <span style="color:#4FC3B5">${esc(o)}</span></div></div>`).join("");
-  return `<section class="col" style="gap:22px">
-    <button class="ghost" style="align-self:flex-start;height:40px" data-act="go" data-k="results">← Volver a resultados</button>
-    <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:center">
-      <div class="disp" aria-hidden="true" style="width:96px;height:96px;border-radius:50%;background:#2C2416;color:#F5B841;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:36px">LS</div>
-      <div style="min-width:0"><div class="lbl">Artista de referencia</div><h1 style="font-size:36px;margin:0">Luis Alberto Spinetta</h1><div class="sub">Buenos Aires, Argentina · Músico, compositor, productor</div></div></div>
-    <div class="row">
-      <div class="main-col"><h2 style="font-size:20px">Proyectos en los que participó</h2>${proj}</div>
-      <aside class="side" style="flex-basis:320px;gap:12px"><h2 style="font-size:17px">Seguir el hilo: compañeros de banda</h2>${mates}
-        <button style="height:44px;border-radius:10px;border:none;background:#4FC3B5;color:#0D1F1D;font-weight:600" data-act="usered">Usar esta red como criterio</button></aside>
-    </div></section>`;
+// ===== Red de músicos con datos reales: MusicBrainz (Etapa 2) =====
+// Cola: como máximo 1 consulta por segundo (pedido de MusicBrainz). Caché local en IndexedDB
+// (30 días los artistas, 7 días las búsquedas); si la red falla se usa la copia vieja.
+const MB = "https://musicbrainz.org/ws/2/";
+const MB_GAP = 1100, DAY = 864e5, MATE_MAX = 60, BAND_MAX = 15;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const memo = new Map();
+let mbLast = 0, mbChain = Promise.resolve(), dbP = null;
+function db() {
+  if (!dbP) dbP = new Promise((res) => {
+    try {
+      const r = indexedDB.open("museeker", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("mb");
+      r.onsuccess = () => res(r.result); r.onerror = () => res(null);
+    } catch (e) { res(null); }
+  });
+  return dbP;
 }
+async function cacheGet(k) {
+  const d = await db(); if (!d) return null;
+  return new Promise((res) => { try { const r = d.transaction("mb").objectStore("mb").get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); } catch (e) { res(null); } });
+}
+async function cachePut(k, v) { const d = await db(); if (!d) return; try { d.transaction("mb", "readwrite").objectStore("mb").put(v, k); } catch (e) {} }
+function mbQueue(url) {
+  const run = async () => {
+    for (let i = 0; i < 3; i++) {
+      const wait = mbLast + MB_GAP - Date.now(); if (wait > 0) await sleep(wait);
+      mbLast = Date.now();
+      let r;
+      try { r = await fetch(url, { headers: { Accept: "application/json" } }); }
+      catch (e) { if (i === 2) throw new Error("sin conexión"); await sleep(2000); continue; }
+      if (r.ok) return r.json();
+      if (r.status === 404) throw new Error("no existe en MusicBrainz");
+      if (r.status !== 503 && r.status !== 429) throw new Error("error " + r.status);
+      await sleep(2000 * (i + 1)); // MusicBrainz ocupado: esperar y reintentar
+    }
+    throw new Error("MusicBrainz está ocupado");
+  };
+  const p = mbChain.then(run, run); mbChain = p.catch(() => {}); return p;
+}
+function mbFetch(path, ttlDays = 30) {
+  const url = MB + path + (path.includes("?") ? "&" : "?") + "fmt=json";
+  if (memo.has(url)) return memo.get(url);
+  const p = (async () => {
+    const hit = await cacheGet(url);
+    if (hit && Date.now() - hit.t < ttlDays * DAY) return hit.d;
+    try { const d = await mbQueue(url); cachePut(url, { t: Date.now(), d }); return d; }
+    catch (e) { if (hit) return hit.d; throw e; }
+  })();
+  memo.set(url, p); p.catch(() => memo.delete(url));
+  return p;
+}
+
+// ----- Traducción y armado de datos -----
+const ATTR = { guitar: "guitarra", "electric guitar": "guitarra eléctrica", "acoustic guitar": "guitarra acústica", "bass guitar": "bajo", bass: "bajo", "electric bass guitar": "bajo", "double bass": "contrabajo",
+  drums: "batería", "drums (drum set)": "batería", "drum set": "batería", percussion: "percusión", keyboard: "teclados", keyboards: "teclados", piano: "piano", synthesizer: "sintetizador", organ: "órgano",
+  vocals: "voz", "lead vocals": "voz principal", "background vocals": "coros", saxophone: "saxo", violin: "violín", flute: "flauta", trumpet: "trompeta", harmonica: "armónica",
+  founder: "fundador", original: "miembro original", additional: "adicional", guest: "invitado", co: "coproducción", executive: "ejecutivo", associate: "asociado", minor: "secundario" };
+const tr = (a) => (a || []).map((x) => ATTR[x] || x);
+const REL_GROUP = { "member of band": "Integrante", collaboration: "Colaboración", "supporting musician": "Músico de apoyo", "instrumental supporting musician": "Músico de apoyo", "vocal supporting musician": "Voz de apoyo", "is person": "Otro nombre artístico", subgroup: "Subgrupo" };
+const REL_PROD = { producer: "Producción", engineer: "Ingeniería", "audio": "Ingeniería", mix: "Mezcla", recording: "Grabación", mastering: "Masterización", arranger: "Arreglos", "instrument arranger": "Arreglos", orchestrator: "Orquestación", instrument: "Tocó", vocal: "Cantó", performer: "Tocó", "performing orchestra": "Tocó", conductor: "Dirigió" };
+const TYPE_ES = { Person: "Persona", Group: "Grupo", Orchestra: "Orquesta", Choir: "Coro", Character: "Personaje", Other: "Otro" };
+const yr = (s) => (s || "").slice(0, 4);
+function years(o) {
+  const b = yr(o.begin), e = yr(o.end);
+  if (b && e) return b === e ? b : b + "–" + e;
+  if (b) return o.ended ? b + "–?" : "desde " + b;
+  if (e) return "hasta " + e;
+  return o.ended ? "terminado" : "";
+}
+const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+function mergeRels(list) { // la misma banda puede venir varias veces (distintos períodos o instrumentos)
+  const m = new Map();
+  for (const r of list) {
+    const o = m.get(r.id);
+    if (!o) { m.set(r.id, { ...r, years: r.years ? [r.years] : [], attrs: [...r.attrs] }); continue; }
+    if (r.years && !o.years.includes(r.years)) o.years.push(r.years);
+    for (const a of r.attrs) if (!o.attrs.includes(a)) o.attrs.push(a);
+  }
+  return [...m.values()].sort((a, b) => (a.years[0] || "9999").localeCompare(b.years[0] || "9999"));
+}
+const relArtist = (r) => ({ id: r.artist.id, name: r.artist.name, kind: REL_GROUP[r.type] || r.type, type: r.type, years: years(r), attrs: tr(r.attributes) });
+function groupsOf(rels) { return mergeRels(rels.filter((r) => r["target-type"] === "artist" && r.artist && REL_GROUP[r.type] && (r.direction === "forward" || r.type === "is person")).map(relArtist)); }
+function membersOf(rels) { return mergeRels(rels.filter((r) => r["target-type"] === "artist" && r.artist && r.direction === "backward" && (r.type === "member of band" || r.type === "collaboration")).map(relArtist)); }
+function prodsOf(rels) {
+  const m = new Map();
+  for (const r of rels) {
+    const t = r.release || r.release_group, role = REL_PROD[r.type];
+    if (!t || !role || r.direction === "backward") continue;
+    const k = norm(t.title), date = t.date || t["first-release-date"] || "";
+    const o = m.get(k) || { title: t.title, date, roles: [] };
+    const lab = role + (r.type === "instrument" && r.attributes && r.attributes.length ? " " + tr(r.attributes).join(", ") : "");
+    if (!o.roles.includes(lab)) o.roles.push(lab);
+    if (date && (!o.date || date < o.date)) o.date = date;
+    m.set(k, o);
+  }
+  return [...m.values()].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+}
+function discsOf(rgs) {
+  const own = rgs.filter((g) => !(g["secondary-types"] || []).length).map((g) => ({ title: g.title, date: g["first-release-date"] || "", type: g["primary-type"] === "EP" ? "EP" : "Disco" }));
+  own.sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+  return { own, other: rgs.length - own.length };
+}
+
+// ----- Estado de la pantalla y carga progresiva -----
+const NET = { gen: 0, started: false, list: null, err: "", retry: null, a: null, isGroup: false, groups: [], members: [], discs: null, prods: [], mates: new Map(), matesTotal: 0, matesDone: 0, cut: false, loading: "" };
+function resetNet() { Object.assign(NET, { list: null, err: "", retry: null, a: null, isGroup: false, groups: [], members: [], discs: null, prods: [], mates: new Map(), matesTotal: 0, matesDone: 0, cut: false, loading: "" }); }
+const errMsg = (e) => "No pude consultar MusicBrainz (" + (e && e.message || "error") + ").";
+async function netSearch(text, auto) {
+  text = String(text || "").trim(); if (!text) return;
+  const g = ++NET.gen; resetNet(); NET.loading = "Buscando «" + text + "»…";
+  S.netQ = text; save(); const inp = document.getElementById("netQ"); if (inp) inp.value = text;
+  paintNet();
+  try {
+    const d = await mbFetch("artist?query=" + q(text) + "&limit=12", 7);
+    if (g !== NET.gen) return;
+    NET.list = d.artists || []; NET.loading = "";
+    if (auto && NET.list[0] && norm(NET.list[0].name) === norm(text)) return openArtist(NET.list[0].id);
+  } catch (e) { if (g !== NET.gen) return; NET.loading = ""; NET.err = errMsg(e); NET.retry = () => netSearch(text, auto); }
+  paintNet();
+}
+async function openArtist(id) {
+  const g = ++NET.gen, alive = () => g === NET.gen;
+  resetNet(); NET.loading = "Cargando artista…";
+  S.netId = id; save();
+  if (S.screen === "artist" && location.hash !== "#artist/" + id) history.replaceState(null, "", "#artist/" + id);
+  paintNet(); window.scrollTo(0, 0);
+  try {
+    const a = await mbFetch("artist/" + id + "?inc=artist-rels+release-rels+release-group-rels"); if (!alive()) return;
+    const rels = a.relations || [];
+    Object.assign(NET, { a, isGroup: !!a.type && a.type !== "Person" && a.type !== "Character", groups: groupsOf(rels), members: membersOf(rels), prods: prodsOf(rels), loading: "Cargando discos…" });
+    paintNet();
+    try { const rg = await mbFetch("release-group?artist=" + id + "&type=album%7Cep&limit=100"); if (!alive()) return; NET.discs = discsOf(rg["release-groups"] || []); }
+    catch (e) { if (!alive()) return; NET.discs = { own: [], other: 0, err: true }; }
+    paintNet();
+    await loadMates(alive, id);
+  } catch (e) { if (!alive()) return; NET.err = errMsg(e); NET.retry = () => openArtist(id); }
+  if (alive()) { NET.loading = ""; paintNet(); }
+}
+async function loadMates(alive, id) {
+  const mates = NET.mates, addMate = (r, via) => {
+    if (r.id === id) return;
+    const o = mates.get(r.id) || { id: r.id, name: r.name, via: [], attrs: [], other: null };
+    if (!o.via.includes(via)) o.via.push(via);
+    for (const x of r.attrs) if (!o.attrs.includes(x)) o.attrs.push(x);
+    mates.set(r.id, o);
+  };
+  if (NET.isGroup) NET.members.forEach((m) => addMate(m, NET.a.name));
+  else {
+    const bands = NET.groups.filter((b) => b.type !== "is person").slice(0, BAND_MAX);
+    for (let i = 0; i < bands.length; i++) {
+      NET.loading = `Buscando compañeros: banda ${i + 1} de ${bands.length} (${bands[i].name})…`; paintNet();
+      try { const b = await mbFetch("artist/" + bands[i].id + "?inc=artist-rels"); if (!alive()) return; membersOf(b.relations || []).forEach((m) => addMate(m, bands[i].name)); }
+      catch (e) { if (!alive()) return; }
+    }
+  }
+  const list = [...mates.values()].slice(0, MATE_MAX);
+  NET.cut = mates.size > MATE_MAX; NET.matesTotal = list.length;
+  const skip = new Set([id, ...NET.groups.map((b) => b.id), ...(NET.isGroup ? [id] : [])]);
+  for (const m of list) {
+    NET.loading = `Siguiendo el hilo: compañero ${NET.matesDone + 1} de ${list.length} (${m.name})…`; paintNet();
+    try {
+      const d = await mbFetch("artist/" + m.id + "?inc=artist-rels"); if (!alive()) return;
+      m.other = groupsOf(d.relations || []).filter((b) => b.type !== "is person" && !skip.has(b.id) && !m.via.includes(b.name));
+    } catch (e) { if (!alive()) return; m.other = []; }
+    NET.matesDone++;
+  }
+}
+
+// ----- Pintado (solo el cuerpo, así no se pierde lo que se escribe en el buscador) -----
+const SUGG = ["Luis Alberto Spinetta", "Charly García", "Gustavo Cerati", "Fito Páez", "Soda Stereo", "Los Redondos"];
+const initials = (n) => String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+const listen = (t) => { const yt = S.platform === "youtube"; return `<a href="${yt ? ytUrl(t) : spUrl(t)}" target="_blank" rel="noopener" style="font-size:14px;white-space:nowrap">${yt ? "Escuchar en YouTube" : "Escuchar en Spotify"}</a>`; };
+const goA = (id, name) => `<button class="lnk" data-act="netopen" data-k="${esc(id)}">${esc(name)}</button>`;
+function rowRel(r) {
+  const det = [r.kind !== "Integrante" ? r.kind : "", r.years.join(", "), r.attrs.join(", ")].filter(Boolean).join(" · ");
+  return `<div class="card" style="display:flex;align-items:center;gap:14px;padding:12px 16px">
+    <span class="dot" style="width:10px;height:10px;background:#F5B841"></span>
+    <div style="flex:1 1 auto;min-width:0"><div style="font-weight:600">${goA(r.id, r.name)}</div>${det ? `<div class="mut" style="font-size:13px">${esc(det)}</div>` : ""}</div>
+    ${listen(r.name)}</div>`;
+}
+function rowItem(title, det, term) {
+  return `<div class="card" style="display:flex;align-items:center;gap:14px;padding:10px 16px">
+    <div style="flex:1 1 auto;min-width:0"><div style="font-weight:600">${esc(title)}</div>${det ? `<div class="mut" style="font-size:13px">${esc(det)}</div>` : ""}</div>${listen(term)}</div>`;
+}
+function paintNet() {
+  const el = document.getElementById("netBody"); if (!el) return;
+  let h = "";
+  if (NET.loading) h += `<div class="netload" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span>${esc(NET.loading)}</div>`;
+  if (NET.err) h += `<div class="card" style="padding:14px 16px;border-color:#7A3B3B;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between"><span>${esc(NET.err)}</span>${NET.retry ? '<button class="ghost" data-act="netretry">Reintentar</button>' : ""}</div>`;
+  if (NET.list) {
+    h += NET.list.length ? `<h2 style="font-size:18px">Elegí a quién querés seguir</h2><div class="col" style="gap:8px">` + NET.list.map((a) => {
+      const det = [TYPE_ES[a.type] || "", a.area && a.area.name || a.country || "", years(a["life-span"] || {}), a.disambiguation || ""].filter(Boolean).join(" · ");
+      return `<button class="add" data-act="netopen" data-k="${esc(a.id)}"><span class="dot" style="background:#C79BF2"></span><span class="col"><span style="font-weight:600">${esc(a.name)}</span>${det ? `<span class="mut" style="font-size:13px">${esc(det)}</span>` : ""}</span></button>`;
+    }).join("") + "</div>" : `<p class="mut" style="margin:0">No encontré artistas con ese nombre en MusicBrainz. Probá con otra forma de escribirlo.</p>`;
+  } else if (NET.a) {
+    const a = NET.a, place = [a["begin-area"] && a["begin-area"].name, a.area && a.area.name].filter(Boolean).filter((x, i, l) => l.indexOf(x) === i).join(", ");
+    const det = [TYPE_ES[a.type] || "", place, years(a["life-span"] || {}), a.disambiguation || ""].filter(Boolean).join(" · ");
+    const groups = NET.isGroup ? NET.groups.filter((b) => b.type !== "collaboration") : NET.groups;
+    const main = NET.isGroup ? NET.members : groups;
+    const disc = NET.discs;
+    const discH = !disc ? "" : disc.err ? '<p class="mut" style="margin:0">No pude traer los discos.</p>' : disc.own.length ? disc.own.map((d) => rowItem(d.title, [d.type, yr(d.date)].filter(Boolean).join(" · "), a.name + " " + d.title)).join("") + (disc.other ? `<p class="mut" style="margin:0;font-size:13px">Además: ${disc.other} más entre compilados, en vivo y otros.</p>` : "") : '<p class="mut" style="margin:0">MusicBrainz no tiene discos de estudio cargados.</p>';
+    const prods = NET.prods.slice(0, 40).map((p) => rowItem(p.title, [p.roles.join(", "), yr(p.date)].filter(Boolean).join(" · "), p.title)).join("");
+    const mates = [...NET.mates.values()];
+    const matesH = mates.length ? mates.slice(0, NET.matesTotal || MATE_MAX).map((m) => `<div class="col" style="gap:4px;border-bottom:1px solid #2A2E36;padding-bottom:10px">
+        <div style="font-weight:600">${goA(m.id, m.name)} <span class="mut" style="font-weight:400;font-size:13px">· en ${esc(m.via.join(", "))}</span></div>
+        <div class="sub" style="font-size:13px">${m.other === null ? '<span class="mut">Buscando sus otras bandas…</span>' : m.other.length ? "También en: " + m.other.map((b) => `<button class="lnk tl" data-act="netopen" data-k="${esc(b.id)}">${esc(b.name)}</button>`).join(", ") : '<span class="mut">Sin otras bandas cargadas</span>'}</div></div>`).join("")
+      + (NET.cut ? `<p class="mut" style="margin:0;font-size:13px">Se muestran los primeros ${MATE_MAX}.</p>` : "")
+      : NET.loading ? "" : '<p class="mut" style="margin:0;font-size:14px">MusicBrainz no tiene compañeros de banda cargados.</p>';
+    h += `<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:center">
+      <div class="disp" aria-hidden="true" style="width:96px;height:96px;border-radius:50%;background:#2C2416;color:#F5B841;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:36px">${esc(initials(a.name))}</div>
+      <div style="min-width:0"><div class="lbl">Artista de referencia</div><h2 style="font-size:34px;margin:0;letter-spacing:-.6px">${esc(a.name)}</h2>${det ? `<div class="sub">${esc(det)}</div>` : ""}
+        <a href="https://musicbrainz.org/artist/${esc(a.id)}" target="_blank" rel="noopener" style="font-size:13px">Ver en MusicBrainz</a></div></div>
+    <div class="row">
+      <div class="main-col">
+        <h2 style="font-size:20px">${NET.isGroup ? "Integrantes" : "Bandas y proyectos"}</h2>${main.length ? main.map(rowRel).join("") : '<p class="mut" style="margin:0">MusicBrainz no tiene ' + (NET.isGroup ? "integrantes" : "bandas ni proyectos") + " cargados.</p>"}
+        ${NET.isGroup && groups.length ? '<h2 style="font-size:20px;margin-top:8px">Relacionados</h2>' + groups.map(rowRel).join("") : ""}
+        <h2 style="font-size:20px;margin-top:8px">Discos</h2>${disc ? discH : '<p class="mut" style="margin:0">Cargando…</p>'}
+        <h2 style="font-size:20px;margin-top:8px">Producciones y participaciones</h2>${prods || '<p class="mut" style="margin:0">MusicBrainz no tiene producciones ni participaciones cargadas a nivel de disco.</p>'}
+        ${NET.prods.length > 40 ? `<p class="mut" style="margin:0;font-size:13px">Se muestran 40 de ${NET.prods.length}.</p>` : ""}
+      </div>
+      <aside class="side" style="flex-basis:320px;gap:12px"><h2 style="font-size:17px">Seguir el hilo: ${NET.isGroup ? "otras bandas de sus integrantes" : "compañeros de banda"}</h2>${matesH}
+        <button style="height:44px;border-radius:10px;border:none;background:#4FC3B5;color:#0D1F1D;font-weight:600" data-act="usered">Usar esta red como criterio</button></aside>
+    </div>`;
+  } else if (!NET.loading && !NET.err) {
+    h += `<div class="col" style="gap:10px"><div class="lbl">Probá con</div><div style="display:flex;flex-wrap:wrap;gap:8px">${SUGG.map((s) => `<button class="tab" data-act="netq" data-k="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>`;
+  }
+  h += `<p class="mut" style="margin:0;font-size:12px">Datos de <a href="https://musicbrainz.org" target="_blank" rel="noopener">MusicBrainz</a> (CC0), guardados en este dispositivo para no repetir consultas.</p>`;
+  el.innerHTML = h;
+}
+function vArtist() {
+  return `<section class="col" style="gap:22px">
+    <div><h1 style="font-size:36px">Red de músicos</h1>
+      <p class="mut" style="margin:0;max-width:680px">Buscá un músico, una banda o un productor y tirá del hilo: sus bandas y proyectos, sus discos y producciones, y las otras bandas de sus compañeros. Tocá cualquier nombre para seguir desde ahí.</p></div>
+    <form id="netForm" class="netf" role="search"><input id="netQ" type="search" autocomplete="off" placeholder="Ej.: Luis Alberto Spinetta" aria-label="Artista, banda o integrante" value="${esc(S.netQ || "")}"><button class="btn" type="submit">Buscar</button></form>
+    <div id="netBody" class="col" style="gap:14px"></div></section>`;
+}
+function ensureNet() { if (NET.started) return; NET.started = true; if (S.netId) openArtist(S.netId); }
+
 function vPrefs() {
   const pl = [["spotify", "Spotify"], ["youtube", "YouTube"], ["ambas", "Las dos"]].map(([id, l]) =>
     `<button class="opt ${S.platform === id ? "on" : ""}" role="radio" aria-checked="${S.platform === id}" data-act="plat" data-k="${id}">${l}</button>`).join("");
@@ -245,6 +460,7 @@ function render() {
   document.getElementById("nav").innerHTML = NAV.map(([id, l]) =>
     `<button class="nav ${S.screen === id ? "on" : ""}" data-act="go" data-k="${id}"${S.screen === id ? ' aria-current="page"' : ""}>${l}</button>`).join("");
   document.getElementById("app").innerHTML = (VIEWS[S.screen] || vSearch)();
+  if (S.screen === "artist") { paintNet(); ensureNet(); }
 }
 
 // ===== Acciones =====
@@ -259,11 +475,17 @@ document.addEventListener("click", (e) => {
     case "tab": set({ tab: k }); break;
     case "plat": set({ platform: k }); break;
     case "known": set({ hideKnown: !S.hideKnown }); break;
-    case "usered": set({ screen: "search", criteria: S.criteria.includes("red") ? S.criteria : [...S.criteria, "red"] }); break;
+    case "usered": if (NET.a) { S.redName = NET.a.name; applyRed(); } set({ screen: "search", criteria: S.criteria.includes("red") ? S.criteria : [...S.criteria, "red"] }); break;
+    case "netq": if (S.screen !== "artist") set({ screen: "artist" }); netSearch(k, true); break;
+    case "netopen": NET.started = true; openArtist(k); break;
+    case "netretry": if (NET.retry) NET.retry(); break;
   }
 });
+document.addEventListener("submit", (e) => { if (e.target.id !== "netForm") return; e.preventDefault(); NET.started = true; netSearch(document.getElementById("netQ").value, false); });
+function applyRed() { if (S.redName) Object.assign(CATALOG.red, { value: "Proyectos donde tocó o produjo " + S.redName, short: S.redName }); }
+applyRed();
 document.addEventListener("change", (e) => { if (e.target.id === "region") set({ region: e.target.value }); });
-window.addEventListener("hashchange", () => { fromHash(); render(); });
+window.addEventListener("hashchange", () => { const old = S.netId; fromHash(); if (S.netId !== old && NET.started) openArtist(S.netId); render(); });
 render();
 
 // ===== Web instalable =====
