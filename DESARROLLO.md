@@ -24,10 +24,10 @@
 - Próxima: Etapa 3.
 
 ## 3. Pendientes (en orden: el primero es la próxima tarea)
-2. **Etapa 3 — Gusto, género, procedencia e idioma:** similares con ListenBrainz; géneros con Deezer (JSONP) y los tags de MusicBrainz; país, región e idioma con MusicBrainz y Wikidata. — listo cuando: cada criterio se arma con datos reales.
-3. **Etapa 4 — Combinar criterios:** "todos" o "alguno", orden por cantidad de criterios cumplidos y el "Por qué" real de cada resultado. — listo cuando: los resultados salen de la cadena real de criterios.
-4. **Etapa 5 — Escuchar y preferencias:** botones o reproductor embebido de Spotify y YouTube según la preferencia (vista previa de Deezer como opción); favoritos y "ya lo conozco" guardados en el dispositivo (más adelante, quizás en Firebase). — listo cuando: las preferencias cambian de verdad los resultados.
-5. **Etapa 6 — Cierre:** sumarla a la caja de apps (`mapa-apps.md`) y a Mi Panel del repo home. — listo cuando: aparece en Mi Panel.
+1. **Etapa 3 — Gusto, género, procedencia e idioma:** similares con ListenBrainz; géneros con Deezer (JSONP) y los tags de MusicBrainz; país, región e idioma con MusicBrainz y Wikidata. — listo cuando: cada criterio se arma con datos reales.
+2. **Etapa 4 — Combinar criterios:** "todos" o "alguno", orden por cantidad de criterios cumplidos y el "Por qué" real de cada resultado. — listo cuando: los resultados salen de la cadena real de criterios.
+3. **Etapa 5 — Escuchar y preferencias:** botones o reproductor embebido de Spotify y YouTube según la preferencia (vista previa de Deezer como opción); favoritos y "ya lo conozco" guardados en el dispositivo (más adelante, quizás en Firebase). — listo cuando: las preferencias cambian de verdad los resultados.
+4. **Etapa 6 — Cierre:** sumarla a la caja de apps (`mapa-apps.md`) y a Mi Panel del repo home. — listo cuando: aparece en Mi Panel.
 - Dudas abiertas: marca "Museeker" en el INPI (orientativo hecho; presentarla cuando quiera, no frena el desarrollo).
 
 ## 4. Decisiones vigentes
