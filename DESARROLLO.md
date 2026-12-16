@@ -14,7 +14,7 @@
 | URL publicada | https://luchorcompartidos.github.io/museeker/ |
 | Tipo | Web HTML instalable (PWA) |
 | Estado | Prototipo: los 6 criterios, su combinación con % de coincidencia, la Red de músicos, el reproductor y Mis artistas con datos reales |
-| Última versión (Release) | v0.0.7 — 2026-12-16 |
+| Última versión (Release) | v0.0.8 — 2026-12-16 |
 | Se conecta con | MusicBrainz, ListenBrainz, Deezer y Wikidata (APIs públicas, sin clave) |
 | Dispositivos viejos (Android 5/6) | No aplica (sin APK) |
 | Guías del repo home que aplican | ESTANDAR-VERSIONES.md; de GUIA-TECNICA.md: "Web instalable (PWA)", "Entorno de Claude para probar", "Datos públicos de referencia" |
@@ -24,7 +24,7 @@
 
 ## 3. Pendientes (en orden: el primero es la próxima tarea)
 1. **Etapa 6 — Cierre:** fila de Museeker en la pestaña «Accesos» de la planilla de Mi Panel (cuenta luchor.compartidos). — listo cuando: aparece en Mi Panel.
-2. **Prueba con datos reales (v0.0.7):** regiones e idiomas múltiples, Texto libre, % de coincidencia y reordenar criterios en la web publicada; revisar un caso de artista que no aparece (el usuario pasa el ejemplo).
+2. **Prueba con datos reales (v0.0.7):** regiones e idiomas múltiples, Texto libre, % de coincidencia y reordenar criterios en la web publicada; caso Mammút (Islandia) corregido en v0.0.8: probar que aparece con Procedencia Islandia combinada con otro criterio.
 - Más adelante: criterio libre con IA (necesita una clave del usuario detrás de Apps Script, como Job Post).
 - Más adelante: guardar Mis artistas en Firebase para tenerlos en todos los dispositivos.
 - Dudas abiertas: marca "Museeker" en el INPI (orientativo hecho; presentarla cuando quiera, no frena el desarrollo).
@@ -43,6 +43,7 @@
 - 2026-12-16 Procedencia e Idioma (v0.0.7): selección múltiple (`cv.origen` lista de países/regiones, `cv.idioma` lista de códigos o familias `g:<nombre>`; los valores viejos de texto se pasan solos). Elegir una región o familia entera aplica todos sus países o idiomas. Tope de 24 países consultados en Wikidata por criterio. Norteamérica = Estados Unidos, Canadá y México (México también en Latinoamérica).
 - 2026-12-16 % de coincidencia (v0.0.7): cada criterio pesa según su lugar (con n criterios: n, n-1… 1) por la fuerza del vínculo (0 a 1): parecidos de ListenBrainz de 1 a 0,5 según el puesto; Idioma 1 si canta en el idioma, 0,7 si solo es de un país donde se habla; Género = géneros cumplidos / pedidos; Red 1 integrante, 0,8 otros vínculos; Texto libre 1 instrumento o tema, 0,9 otros vínculos o etiqueta, 0,6 título de canción. Ordena Combinado en los dos modos.
 - 2026-12-16 Texto libre (v0.0.7): sin IA (no hay forma de usarla sin una clave expuesta). Busca en Wikidata artistas vinculados al texto (instrumento P1303, género, tema, influencia, premio, sello, ocupación), etiquetas de MusicBrainz y títulos de canciones. Las letras completas no se pueden buscar con fuentes gratis y sin clave.
+- 2026-12-16 Artistas que faltan (v0.0.8, caso Mammút): Wikidata no tiene país de muchas bandas chicas y solo se traen los más conocidos de cada país (150 por país, por cantidad de wikis); por eso Procedencia suma siempre MusicBrainz (hasta 200 por país) y, al cruzar, se piden país y etiquetas a MusicBrainz por id (`arid:"…"` entre comillas, de a 100). La consulta por país con `P740/P17` (lugar de formación) pasaba los 30 s: queda solo `P495|P17`. `mbFirst`: coincidencia exacta sin tildes, la tilde escrita se respeta, desempate por wikis, aviso de homónimos y país entre paréntesis.
 - 2026-12-16 Resultados en una sola página: sin «Ver más» ni tope de 60 por pestaña. «Gusto» se llama «Artistas» (la clave interna sigue siendo `gusto`).
 - 2026-12-16 Mis artistas (Etapa 5): «☆ Favorito» y «Ya lo conozco» en cada resultado y en la Red de músicos. «Ocultar lo que ya conozco» saca a los conocidos de Combinado y de cada pestaña (con «Mostrarlos igual»). «Usar mis favoritos en Gusto» suma los 5 favoritos más recientes a los artistas de Gusto; si cambian con los resultados abiertos, aparece «Actualizar resultados». Preferencias lista los dos grupos y deja sacar artistas.
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="v0.0.7">
+<meta name="app-version" content="v0.0.8">
 <title>Museeker</title>
 <meta name="description" content="Descubrí artistas, discos y canciones encadenando criterios.">
 <meta name="theme-color" content="#15181D">
@@ -618,16 +618,35 @@ async function lbSimilar(mbid) { // primero la API de similares de ListenBrainz;
 const mbX = (a) => ({ cc: a.country || "", tags: (a.tags || []).map((t) => norm(t.name)) });
 const mbArtistDet = (a) => [TYPE_ES[a.type] || "", a.area && a.area.name || a.country || "", years(a["life-span"] || {}), a.disambiguation || ""].filter(Boolean).join(" · ");
 const fmtN = (n) => Number(n).toLocaleString("es-AR");
-// Busca el artista por nombre: primero el que coincide exacto (nombre o alias), si no, el de mejor puntaje de MusicBrainz.
-// Antes se tomaba siempre el primer resultado, y a veces era otro artista con un nombre parecido.
-async function mbFirst(name) {
-  const d = await mbFetch("artist?query=" + q(name) + "&limit=8", 7), list = d.artists || [], n = norm(name);
-  const exact = list.filter((a) => norm(a.name) === n || norm(a["sort-name"]) === n || (a.aliases || []).some((x) => norm(x.name) === n));
-  const pick = (l) => l.slice().sort((a, b) => (b.score || 0) - (a.score || 0) || (b.tags || []).length - (a.tags || []).length)[0];
-  return pick(exact.length ? exact : list.filter((a) => (a.score || 0) >= 90)) || list[0] || null;
+// Busca el artista por nombre: primero el que coincide exacto (nombre o alias, sin importar tildes), si no, el de mejor puntaje.
+// Se puede aclarar el país entre paréntesis: «Mammut (Islandia)». Si hay varios con el mismo nombre, se elige el más conocido
+// en Wikidata (más wikis) y se avisa cuáles otros hay. Antes se tomaba siempre el primer resultado.
+const MBF = new Map();
+async function mbFirst(raw) {
+  const m = String(raw).match(/^(.*?)\s*\(([^)]+)\)\s*$/), name = (m ? m[1] : raw).trim(), hint = m ? norm(m[2]) : "";
+  const d = await mbFetch("artist?query=" + q(name) + "&limit=10", 7), list = d.artists || [], n = norm(name);
+  const isoH = hint && (Object.entries(COUNTRIES).find(([c, [iso, , al]]) => norm(c) === hint || norm(iso) === hint || (al || "").split(" ").includes(hint)) || [, []])[1][0];
+  let cand = list.filter((a) => norm(a.name) === n || norm(a["sort-name"]) === n || (a.aliases || []).some((x) => norm(x.name) === n));
+  if (!cand.length) cand = list.filter((a) => (a.score || 0) >= 90);
+  if (hint) { const h = cand.filter((a) => (isoH && a.country === isoH) || norm(a.disambiguation).includes(hint) || norm(a.area && a.area.name).includes(hint)); if (h.length) cand = h; }
+  const exactAcc = cand.filter((a) => a.name === name); if (exactAcc.length) cand = exactAcc; // si se escribió con tilde, se respeta
+  if (cand.length > 1) { // desempate: el más conocido en Wikidata
+    try { const w = await wdFetch(`SELECT ?mbid ?l WHERE { VALUES ?mbid { ${cand.slice(0, 8).map((a) => '"' + a.id + '"').join(" ")} } ?x wdt:P434 ?mbid; wikibase:sitelinks ?l }`);
+      const L = new Map((w.results.bindings || []).map((b) => [b.mbid.value, +b.l.value])); cand.sort((a, b) => (L.get(b.id) || -1) - (L.get(a.id) || -1) || (b.score || 0) - (a.score || 0)); }
+    catch (e) { cand.sort((a, b) => (b.score || 0) - (a.score || 0)); }
+  }
+  const pick = cand[0] || list[0] || null;
+  if (pick) MBF.set(norm(raw), list.filter((a) => a.id !== pick.id && norm(a.name) === norm(pick.name)).slice(0, 3).map((a) => a.name + " (" + [TYPE_ES[a.type], a.area && a.area.name || a.country].filter(Boolean).join(", ") + ")"));
+  return pick;
+}
+// Aviso cuando el nombre escrito era ambiguo o se tomó como otro artista
+function mbPickNote(raw, a, note) {
+  const alt = MBF.get(norm(raw)) || [], where = [TYPE_ES[a.type], a.area && a.area.name || a.country].filter(Boolean).join(", ");
+  if (norm(a.name) !== norm(raw.replace(/\s*\([^)]*\)\s*$/, "")) || alt.length)
+    note(`«${raw}» se tomó como ${a.name}${where ? " (" + where + ")" : ""}${alt.length ? `. Con el mismo nombre también están: ${alt.join("; ")}. Si querías otro, aclaralo entre paréntesis, por ejemplo «${a.name} (${alt[0].match(/, ([^)]+)\)$/) ? alt[0].match(/, ([^)]+)\)$/)[1] : "país"})»` : ""}.`);
 }
 function wdArtists(where, why) { // artistas con id de MusicBrainz en Wikidata, los más conocidos primero (más wikis)
-  return wdFetch(`SELECT DISTINCT ?a ?aLabel ?mbid ?l ?c ?k WHERE { ${where} ?a wdt:P434 ?mbid; wikibase:sitelinks ?l. SERVICE wikibase:label { bd:serviceParam wikibase:language "es,en,pt,fr,it,de,mul". } } ORDER BY DESC(?l) LIMIT 80`)
+  return wdFetch(`SELECT DISTINCT ?a ?aLabel ?mbid ?l ?c ?k WHERE { ${where} ?a wdt:P434 ?mbid; wikibase:sitelinks ?l. SERVICE wikibase:label { bd:serviceParam wikibase:language "es,en,pt,fr,it,de,mul". } } ORDER BY DESC(?l) LIMIT 150`)
     .then((d) => (d.results && d.results.bindings || []).map((b) => ({ mbid: b.mbid.value, name: b.aLabel.value, wd: b.a.value, l: +b.l.value, c: b.c && b.c.value.split("/").pop(), why: typeof why === "function" ? why(b) : why }))
       .filter((x) => !/^Q\d+$/.test(x.name)));
 }
@@ -639,7 +658,7 @@ async function wdByCountries(qids, extra, why, note, vals = "") {
   const out = [], list = [...qids];
   let fails = 0;
   const worker = async () => { while (list.length) { const c = list.shift(), v = typeof vals === "function" ? vals(c) : vals;
-    try { out.push(...await wdArtists(`VALUES ?c { wd:${c} } ${v}{ ?a wdt:P27 ?c; ${extra}${WD_MUS} BIND("p" AS ?k) } UNION { ?a wdt:P495 ?c; ${WD_GRP} BIND("g" AS ?k) }`, why)); }
+    try { out.push(...await wdArtists(`VALUES ?c { wd:${c} } ${v}{ ?a wdt:P27 ?c; ${extra}${WD_MUS} BIND("p" AS ?k) } UNION { ?a wdt:P495|wdt:P17 ?c; ${WD_GRP} BIND("g" AS ?k) }`, why)); }
     catch (e) { fails++; } } };
   await Promise.all([worker(), worker(), worker()]);
   if (fails) note(fails === qids.length ? "Wikidata no respondió." : `Wikidata no respondió para ${fails} de ${qids.length} países.`);
@@ -667,7 +686,7 @@ const BUILD = {
       step(`Artistas: buscando «${n}» en MusicBrainz…`);
       let a = null; try { a = await mbFirst(n); } catch (e) { note(`No pude buscar «${n}» en MusicBrainz (${e.message}).`); continue; }
       if (!a) { note(`No encontré «${n}» en MusicBrainz.`); continue; }
-      if (norm(a.name) !== norm(n)) note(`«${n}» se tomó como ${a.name}${a.disambiguation ? " (" + a.disambiguation + ")" : ""}.`);
+      mbPickNote(n, a, note);
       step(`Artistas: parecidos a ${a.name} (ListenBrainz)…`);
       try { const sim = await lbSimilar(a.id);
         sim.forEach((s, i) => out.push({ name: s.name, mbid: s.mbid, det: s.listens ? fmtN(s.listens) + " escuchas en ListenBrainz" : s.det || "", why: "Parecido a " + a.name + (favs.includes(n) ? " (tu favorito)" : ""), src: "ListenBrainz", st: 1 - 0.5 * i / Math.max(1, sim.length) })); }
@@ -713,10 +732,11 @@ const BUILD = {
       step(`Procedencia: artistas de ${lbl} en Wikidata…`);
       const wd = await wdByCountries(cs.slice(0, WD_MAX_C).map((c) => COUNTRIES[c][1]), "", (b) => "De " + (QNAME[b.c.value.split("/").pop()] || lbl) + " (Wikidata)", note);
       wd.forEach((x) => out.push({ ...x, det: x.l + " wikis", src: "Wikidata" }));
-      if (!wd.length) {
-        note("Sin datos de Wikidata: uso MusicBrainz.");
-        for (const c of cs.slice(0, 6)) { try { const d = await mbFetch(`artist?query=${q("country:" + COUNTRIES[c][0])}&limit=25`, 7); (d.artists || []).forEach((a) => out.push({ name: a.name, mbid: a.id, det: mbArtistDet(a), why: "De " + c + " (MusicBrainz)", src: "MusicBrainz", ...mbX(a) })); } catch (e2) {} }
-      }
+      if (!wd.length) note("Sin datos de Wikidata: uso solo MusicBrainz.");
+      // MusicBrainz también, siempre: hay bandas que en Wikidata no tienen país cargado (caso Mammút, de Islandia)
+      for (const c of cs.slice(0, 8)) { step(`Procedencia: artistas de ${c} en MusicBrainz…`);
+        for (const off of cs.length > 3 ? [0] : [0, 100]) { try { const d = await mbFetch(`artist?query=${q("country:" + COUNTRIES[c][0])}&limit=100&offset=${off}`, 7); (d.artists || []).forEach((a) => out.push({ name: a.name, mbid: a.id, det: mbArtistDet(a), why: "De " + c + " (MusicBrainz)", src: "MusicBrainz", st: 0.9, ...mbX(a) })); if ((d.artists || []).length < 100) break; } catch (e2) { break; } } }
+      if (cs.length > 8) note(`En MusicBrainz se consultan los primeros 8 países; los demás cuentan igual al cruzar los criterios.`);
     } else if (!lugar) note("Con «Cualquier lugar» este criterio no filtra nada: elegí países o regiones, o escribí una provincia o ciudad.");
     return out;
   },
@@ -736,8 +756,9 @@ const BUILD = {
       (c) => `VALUES ?lg { ${(byC.get(c) || []).flatMap((x) => LANGS[x][1].split(" ")).map((x) => "wd:" + x).join(" ")} } `)).forEach((x) => out.push({ ...x, det: x.l + " wikis", src: "Wikidata", st: /^Banda/.test(x.why) ? 0.8 : 1 })); }
     catch (e) { note(`Wikidata no respondió (${e.message}).`); }
     step(`Idioma: discos en ${lbl.toLowerCase()} (MusicBrainz)…`);
-    try { const d = await mbFetch(`release?query=${q("(" + codes.slice(0, 12).map((c) => "lang:" + c).join(" OR ") + ") AND primarytype:album")}&limit=100`, 7);
-      for (const r of d.releases || []) { const ac = (r["artist-credit"] || [])[0], rl = (r["text-representation"] || {}).language;
+    try { const rels = [];
+      for (const off of [0, 100]) { const d = await mbFetch(`release?query=${q("(" + codes.slice(0, 12).map((c) => "lang:" + c).join(" OR ") + ") AND primarytype:album")}&limit=100&offset=${off}`, 7); rels.push(...(d.releases || [])); if ((d.releases || []).length < 100) break; }
+      for (const r of rels) { const ac = (r["artist-credit"] || [])[0], rl = (r["text-representation"] || {}).language;
         if (ac && ac.artist && !/^various artists$/i.test(ac.artist.name))
           out.push({ name: ac.artist.name, mbid: ac.artist.id, det: "Disco: " + r.title, why: "Discos en " + (LANGS[rl] ? langName(rl) : lbl).toLowerCase() + " (MusicBrainz)", src: "MusicBrainz" }); } }
     catch (e) { note(`MusicBrainz no respondió (${e.message}).`); }
@@ -748,7 +769,7 @@ const BUILD = {
     if (!name) { note("Escribí un músico, una banda o un productor."); return out; }
     step(`Red: buscando «${name}» en MusicBrainz…`);
     const a0 = await mbFirst(name); if (!a0) { note(`No encontré «${name}» en MusicBrainz.`); return out; }
-    if (norm(a0.name) !== norm(name)) note(`«${name}» se tomó como ${a0.name}${a0.disambiguation ? " (" + a0.disambiguation + ")" : ""}.`);
+    mbPickNote(name, a0, note);
     step(`Red: bandas y proyectos de ${a0.name}…`);
     const a = await mbFetch("artist/" + a0.id + "?inc=artist-rels+release-rels+release-group-rels"), rels = a.relations || [];
     const isGroup = !!a.type && a.type !== "Person" && a.type !== "Character";
@@ -830,6 +851,7 @@ function runResults(force) {
 // (país e idioma de Wikidata, país y etiquetas de MusicBrainz, géneros de Wikidata).
 // % de coincidencia: cada criterio pesa según su lugar en la cadena (el 1.º pesa más) y suma según la fuerza del vínculo.
 const VERIFIABLE = ["origen", "idioma", "genero"], FACTS_MAX = 300;
+const MBX = new Map(); // país y etiquetas de MusicBrainz traídos al cruzar criterios (por id)
 const keyOf = (x) => x.mbid || "n:" + norm(x.name);
 const weightOf = (i, n) => n - i; // con 3 criterios: 3, 2 y 1
 function pool() { // candidatos: unión de las listas, con los "por qué" de pertenencia de cada criterio
@@ -842,6 +864,7 @@ function pool() { // candidatos: unión de las listas, con los "por qué" de per
     // varias razones dentro del mismo criterio refuerzan el vínculo
     o.st[k] = Math.min(1, Math.max(o.st[k] || 0, x.st ?? 1) + 0.1 * (x.whys.length - 1));
   }
+  for (const o of m.values()) { const x = o.mbid && MBX.get(o.mbid); if (x) { o.cc = o.cc || x.cc; o.tags = [...new Set([...o.tags, ...x.tags])]; } }
   return [...new Set(m.values())];
 }
 async function crossFacts(g) { // una consulta a Wikidata por cada 50 artistas: país, idiomas y géneros
@@ -859,13 +882,24 @@ async function crossFacts(g) { // una consulta a Wikidata por cada 50 artistas: 
     try {
       // géneros con su nombre en inglés, castellano y portugués: así coinciden aunque se escriban en otro idioma
       const d = await wdFetch(`SELECT ?mbid (GROUP_CONCAT(DISTINCT STRAFTER(STR(?c), "entity/")) AS ?cs) (GROUP_CONCAT(DISTINCT STRAFTER(STR(?lg), "entity/")) AS ?lgs) (GROUP_CONCAT(DISTINCT LCASE(?gl); separator="|") AS ?gs) (MAX(?l) AS ?ls) WHERE {
-        VALUES ?mbid { ${ch.map((x) => '"' + x + '"').join(" ")} } ?a wdt:P434 ?mbid. OPTIONAL { ?a wdt:P27|wdt:P495 ?c } OPTIONAL { ?a wdt:P1412 ?lg }
+        VALUES ?mbid { ${ch.map((x) => '"' + x + '"').join(" ")} } ?a wdt:P434 ?mbid. OPTIONAL { ?a wdt:P27|wdt:P495|wdt:P17|(wdt:P740/wdt:P17) ?c } OPTIONAL { ?a wdt:P1412 ?lg }
         OPTIONAL { ?a wdt:P136 ?g. ?g rdfs:label ?gl. FILTER(LANG(?gl) IN ("en", "es", "pt")) } OPTIONAL { ?a wikibase:sitelinks ?l } } GROUP BY ?mbid`);
       for (const b of (d.results && d.results.bindings) || []) facts.set(b.mbid.value, { cs: (b.cs && b.cs.value || "").split(" ").filter(Boolean), lgs: (b.lgs && b.lgs.value || "").split(" ").filter(Boolean),
         gs: (b.gs && b.gs.value || "").split("|").filter(Boolean).map(norm), l: b.ls ? +b.ls.value : 0 });
     } catch (e) { fails++; }
     done++; if (g === RES.gen) { c.step = `Cruzando criterios: ${done} de ${Math.ceil(ids.length / 50)} consultas a Wikidata…`; paintRes(); } } };
   await Promise.all([worker(), worker(), worker()]);
+  if (g !== RES.gen) return;
+  // MusicBrainz: país y etiquetas de los que no los tienen (Wikidata a veces no tiene el país de una banda), de a 100 ids por consulta
+  const byId = new Map(list.map((o) => [o.mbid, o]));
+  const miss = ids.filter((id) => { const o = byId.get(id), f = facts.get(id); return !o.cc || !(o.tags && o.tags.length) || !(f && f.cs.length); });
+  for (let i = 0; i < miss.length; i += 100) {
+    if (g !== RES.gen) return;
+    c.step = `Cruzando criterios: país y etiquetas en MusicBrainz (${Math.min(i + 100, miss.length)} de ${miss.length})…`; paintRes();
+    try { const d = await mbFetch("artist?query=" + q(miss.slice(i, i + 100).map((x) => 'arid:"' + x + '"').join(" OR ")) + "&limit=100", 14);
+      for (const a of d.artists || []) { const o = byId.get(a.id); if (!o) continue; const x = mbX(a); MBX.set(a.id, x); }
+    } catch (e) { c.notes.push("MusicBrainz no respondió para parte de los datos de país y etiquetas."); }
+  }
   if (g !== RES.gen) return;
   if (fails) c.notes.push(fails === Math.ceil(ids.length / 50) ? "Wikidata no respondió: los criterios se cruzan solo por las listas de cada uno." : `Wikidata no respondió para parte de los artistas (${fails} consultas).`);
   if (list.length > FACTS_MAX) c.notes.push(`Se revisaron con datos los ${FACTS_MAX} candidatos más prometedores de ${list.length}.`);
