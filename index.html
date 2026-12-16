@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="v0.0.10">
+<meta name="app-version" content="v0.0.11">
 <title>Museeker</title>
 <meta name="description" content="Descubrí artistas, discos y canciones encadenando criterios.">
 <meta name="theme-color" content="#15181D">
@@ -99,6 +99,9 @@ body.plon main{padding-bottom:460px}
 .chx{width:26px;height:26px;border-radius:50%;border:none;background:transparent;color:#A3A8B3;font-size:17px;line-height:1}
 .chx:hover{color:#F2F2EE;background:#2A2E36}
 .pk .cvi{flex:none}
+.acbox{position:absolute;z-index:30;background:#15181D;border:1px solid #3A3F49;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.5);max-height:320px;overflow:auto;padding:4px}
+.aci{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:6px 10px;border:none;border-radius:8px;background:transparent;color:#F2F2EE;font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.aci.on,.aci:hover{background:#2C2416;color:#F5B841}.aci small{color:#9AA0A8;font-size:12px;margin-left:auto;text-align:right}.acm{padding:8px 10px;color:#9AA0A8;font-size:13px}
 .pk{border:1px solid #2A2E36;border-radius:12px;background:#15181D;padding:10px;display:flex;flex-direction:column;gap:8px}
 .pkl{max-height:320px;overflow:auto;display:flex;flex-direction:column;gap:10px;padding-right:4px}
 .pki{display:flex;flex-wrap:wrap;gap:2px 14px;padding-left:24px}
@@ -339,7 +342,8 @@ function pkPaint(k) {
 function picker(k) {
   const open = PK.open === k;
   return `<div class="col" style="gap:8px"><div id="pkc-${k}" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${pkChips(k)}</div>
-    ${open ? `<div class="pk"><input class="cvi" data-pkf="${k}" value="${esc(PK.f)}" placeholder="${k === "origen" ? "Buscar país o región (también en inglés: USA, Spain…)" : "Buscar idioma (también Castellano, Spanish, English…)"}" aria-label="Buscar en la lista">
+    <input class="cvi" data-acpk="${k}" autocomplete="off" placeholder="${k === "origen" ? "Escribí un país o región para sumarlo…" : "Escribí un idioma o familia para sumarlo…"}" aria-label="${k === "origen" ? "Sumar país o región" : "Sumar idioma o familia"}" aria-autocomplete="list">
+    ${open ? `<div class="pk"><input class="cvi" data-pkf="${k}" autocomplete="off" value="${esc(PK.f)}" placeholder="${k === "origen" ? "Buscar país o región (también en inglés: USA, Spain…)" : "Buscar idioma (también Castellano, Spanish, English…)"}" aria-label="Buscar en la lista">
       <div id="pkl-${k}" class="pkl">${pkList(k)}</div>
       <p class="mut" style="margin:0;font-size:12px">${k === "origen" ? "Elegí regiones enteras (se aplican todos sus países) o países sueltos, todos los que quieras." : "Elegí familias enteras (se aplican todos sus idiomas) o idiomas sueltos, todos los que quieras."}</p></div>` : ""}</div>`;
 }
@@ -348,13 +352,13 @@ const genChips = () => `<div id="gch" style="display:flex;flex-wrap:wrap;gap:6px
 function editor(k) {
   const v = S.cv, id = "cv-" + k;
   if (k === "idioma") return picker("idioma");
-  if (k === "origen") return `${picker("origen")}<input class="cvi" style="margin-top:8px" data-cv="lugar" value="${esc(v.lugar)}" placeholder="Provincia o ciudad (opcional)" aria-label="Provincia o ciudad">`;
+  if (k === "origen") return `${picker("origen")}<input class="cvi" style="margin-top:8px" autocomplete="off" data-cv="lugar" value="${esc(v.lugar)}" placeholder="Provincia o ciudad (opcional)" aria-label="Provincia o ciudad">`;
   const ph = { gusto: "Ej.: Spinetta, Soda Stereo", genero: "Ej.: Rock progresivo, Folklore", red: "Ej.: Luis Alberto Spinetta", libre: "Ej.: bandoneón, saxo, luna" }[k];
   const chips = k === "genero" ? genChips() : "";
   const fs = k === "gusto" ? favSeeds() : [];
   const fh = fs.length ? `<div class="mut" style="font-size:13px;margin-top:6px">Además se usan tus favoritos: ${esc(fs.join(", "))}. Se cambia en Preferencias.</div>` : "";
   const lh = k === "libre" ? `<div class="mut" style="font-size:13px;margin-top:6px">Se busca en varios idiomas: lo que esté relacionado en Wikidata (instrumento que toca, tema, influencia), las etiquetas de MusicBrainz y los títulos de sus canciones. Las letras completas no se pueden buscar con fuentes gratis y sin clave.</div>` : "";
-  return `<input id="${id}" class="cvi" data-cv="${k}" value="${esc(v[k] || "")}" placeholder="${ph}" aria-label="${CATALOG[k].label}">${chips}${fh}${lh}`;
+  return `<input id="${id}" class="cvi" data-cv="${k}" autocomplete="off"${["gusto", "red", "genero"].includes(k) ? ' aria-autocomplete="list"' : ""} value="${esc(v[k] || "")}" placeholder="${ph}" aria-label="${CATALOG[k].label}">${chips}${fh}${lh}`;
 }
 function vSearch() {
   const n = S.criteria.length, conn = S.mode === "all" ? "Y además" : "O bien";
@@ -1262,7 +1266,7 @@ function vArtist() {
   return `<section class="col" style="gap:22px">
     <div><h1 style="font-size:36px">Red de músicos</h1>
       <p class="mut" style="margin:0;max-width:680px">Buscá un músico, una banda o un productor y tirá del hilo: sus bandas y proyectos, sus discos y producciones, y las otras bandas de sus compañeros. Tocá cualquier nombre para seguir desde ahí.</p></div>
-    <form id="netForm" class="netf" role="search"><input id="netQ" type="search" autocomplete="off" placeholder="Ej.: Luis Alberto Spinetta" aria-label="Artista, banda o integrante" value="${esc(S.netQ || "")}"><button class="btn" type="submit">Buscar</button></form>
+    <form id="netForm" class="netf" role="search"><input id="netQ" type="search" autocomplete="off" aria-autocomplete="list" placeholder="Ej.: Luis Alberto Spinetta" aria-label="Artista, banda o integrante" value="${esc(S.netQ || "")}"><button class="btn" type="submit">Buscar</button></form>
     <div id="netBody" class="col" style="gap:14px"></div></section>`;
 }
 function ensureNet() { if (NET.started) return; NET.started = true; if (S.netId) openArtist(S.netId); }
@@ -1310,6 +1314,7 @@ const NAV = [["search", "Buscar"], ["results", "Resultados"], ["artist", "Red de
 function render() {
   document.getElementById("nav").innerHTML = NAV.map(([id, l]) =>
     `<button class="nav ${S.screen === id ? "on" : ""}" data-act="go" data-k="${id}"${S.screen === id ? ' aria-current="page"' : ""}>${l}</button>`).join("");
+  acClose();
   document.getElementById("app").innerHTML = (VIEWS[S.screen] || vSearch)();
   if (S.screen === "artist") { paintNet(); ensureNet(); }
   if (S.screen === "results") { paintRes(); runResults(); }
@@ -1350,7 +1355,7 @@ document.addEventListener("click", (e) => {
   }
 });
 function repaintLib() { if (S.screen === "results") paintRes(); else if (S.screen === "artist") paintNet(); else render(); }
-document.addEventListener("submit", (e) => { if (e.target.id !== "netForm") return; e.preventDefault(); NET.started = true; netSearch(document.getElementById("netQ").value, false); });
+document.addEventListener("submit", (e) => { if (e.target.id !== "netForm") return; e.preventDefault(); acClose(); NET.started = true; netSearch(document.getElementById("netQ").value, false); });
 document.addEventListener("change", (e) => { if (e.target.id === "region") set({ region: e.target.value }); });
 document.addEventListener("change", (e) => { const k = e.target.dataset && e.target.dataset.pk; if (k) pkToggle(k, e.target.value, e.target.checked); });
 document.addEventListener("input", (e) => { const k = e.target.dataset && e.target.dataset.pkf; if (k) { PK.f = e.target.value; const l = document.getElementById("pkl-" + k); if (l) l.innerHTML = pkList(k); } });
@@ -1380,6 +1385,128 @@ document.addEventListener("pointerup", endDrag); document.addEventListener("poin
 // Los valores de cada criterio se guardan al escribir, sin volver a pintar (así no se pierde el foco)
 const onCv = (e) => { const k = e.target.dataset && e.target.dataset.cv; if (!k) return; S.cv[k] = e.target.value; save(); if (k === "genero" && e.type === "change") { const c = document.getElementById("gch"); if (c) c.outerHTML = genChips(); } }; // solo los chips: redibujar todo se comía el clic en «Buscar»
 document.addEventListener("input", onCv); document.addEventListener("change", onCv);
+// ===== Sugerencias al escribir (desde el 2.º carácter) =====
+// Países/regiones, idiomas/familias y géneros: listas locales (al instante, sin red).
+// Artistas: primero Mis artistas (local) y después la búsqueda de artistas de Deezer (JSONP, sin clave),
+// con 300 ms de espera entre teclas, hasta 8 resultados y caché en memoria por texto.
+const AC = { el: null, items: [], i: -1, seq: 0, t: 0, memo: new Map() };
+const AC_MIN = 2, AC_MAX = 8;
+function acKind(el) {
+  if (!el || !el.dataset) return null;
+  if (el.dataset.acpk) return { src: "pk", k: el.dataset.acpk };
+  if (el.id === "netQ") return { src: "artist", submit: true };
+  const k = el.dataset.cv;
+  if (k === "gusto") return { src: "artist", multi: true };
+  if (k === "red") return { src: "artist" };
+  if (k === "genero") return { src: "genre", multi: true };
+  return null;
+}
+const acTerm = (el, kd) => kd.multi ? el.value.split(/[,;]/).pop().trim() : el.value.trim();
+function acRank(list, term, n = AC_MAX) { // primero lo que empieza con el texto (o una palabra que empieza), después lo que lo contiene
+  const f = norm(term), out = [];
+  for (const it of list) {
+    const t = norm(it.label), a = norm(it.al || "");
+    const sc = t.startsWith(f) ? 0 : (" " + t).includes(" " + f) ? 1 : (" " + a).includes(" " + f) ? 2 : (t + " " + a).includes(f) ? 3 : -1;
+    if (sc >= 0) out.push([sc, it]);
+  }
+  return out.sort((x, y) => x[0] - y[0] || x[1].label.length - y[1].label.length).slice(0, n).map((x) => x[1]);
+}
+function acLocal(kd, term) {
+  if (kd.src === "genre") {
+    const have = splitList(S.cv.genero).map(norm);
+    return acRank(Object.keys(GENRES).filter((g) => !have.includes(norm(g))).map((g) => ({ label: g, v: g, al: GENRES[g][0] + " " + (GENRES[g][2] || "").replace(/\|/g, " ") })), term);
+  }
+  const k = kd.k, sel = S.cv[k], list = [], seen = new Set();
+  for (const G of pkGroups(k)) {
+    if (G.gv && !seen.has(G.gv)) { seen.add(G.gv); list.push({ v: G.gv, label: k === "origen" ? G.g : "Idiomas " + G.g.toLowerCase(), al: G.g + " " + (G.gal || ""), det: (k === "origen" ? "región · " : "familia · ") + G.items.length }); }
+    for (const it of G.items) if (!seen.has(it.v)) { seen.add(it.v); list.push({ v: it.v, label: it.label.replace(/ \(\d+ países\)$/, ""), al: it.al, det: REGIONS[it.v] ? "región · " + REGIONS[it.v].length : "" }); }
+  }
+  return acRank(list.filter((it) => !sel.includes(it.v) && !pkCovered(k, it.v)), term);
+}
+function acLib(term) { // Mis artistas (favoritos y conocidos) que coinciden, sin red
+  const seen = new Set(), list = [];
+  for (const kind of ["fav", "known"]) for (const e of libList(kind)) { const n = norm(e.name); if (!seen.has(n)) { seen.add(n); list.push({ label: e.name, v: e.name, det: kind === "fav" ? "☆ favorito" : "ya lo conocés" }); } }
+  return acRank(list, term, 3);
+}
+async function acArtists(term) {
+  const key = norm(term);
+  if (!AC.memo.has(key)) {
+    const p = jsonp("https://api.deezer.com/search/artist?limit=" + AC_MAX + "&q=" + encodeURIComponent(term))
+      .then((d) => (d.data || []).map((a) => ({ label: a.name, v: a.name, det: a.nb_fan ? fmtN(a.nb_fan) + " fans" : "" })));
+    AC.memo.set(key, p); p.catch(() => AC.memo.delete(key));
+  }
+  return AC.memo.get(key);
+}
+function acBox() {
+  let b = document.getElementById("acbox");
+  if (!b) { b = document.createElement("div"); b.id = "acbox"; b.className = "acbox"; b.setAttribute("role", "listbox"); b.hidden = true; document.body.appendChild(b); }
+  return b;
+}
+function acPlace() {
+  const b = acBox(), el = AC.el; if (!el || b.hidden) return;
+  if (!document.body.contains(el)) return acClose();
+  const r = el.getBoundingClientRect();
+  b.style.left = (r.left + scrollX) + "px"; b.style.top = (r.bottom + scrollY + 4) + "px"; b.style.width = Math.max(220, r.width) + "px";
+}
+function acShow(items, msg) {
+  const b = acBox(); AC.items = items; AC.i = -1;
+  if (!items.length && !msg) return acClose();
+  b.innerHTML = items.map((it, i) => `<button type="button" class="aci" role="option" data-aci="${i}">${esc(it.label)}${it.det ? `<small>${esc(it.det)}</small>` : ""}</button>`).join("") + (msg ? `<div class="acm">${esc(msg)}</div>` : "");
+  b.hidden = false; if (AC.el) AC.el.setAttribute("aria-expanded", "true"); acPlace();
+}
+function acClose() {
+  clearTimeout(AC.t); AC.seq++; AC.items = []; AC.i = -1;
+  const b = document.getElementById("acbox"); if (b) { b.hidden = true; b.innerHTML = ""; }
+  if (AC.el) AC.el.setAttribute("aria-expanded", "false");
+}
+function acRun(el) {
+  const kd = acKind(el); if (!kd) return;
+  AC.el = el; const term = acTerm(el, kd);
+  clearTimeout(AC.t);
+  if (term.length < AC_MIN) return acClose();
+  if (kd.src !== "artist") return acShow(acLocal(kd, term));
+  const typed = kd.multi ? splitList(el.value).slice(0, -1).map(norm) : [];
+  const loc = acLib(term).filter((x) => !typed.includes(norm(x.label))), seq = ++AC.seq;
+  acShow(loc, "Buscando artistas…");
+  AC.t = setTimeout(async () => {
+    try {
+      const r = await acArtists(term); if (seq !== AC.seq) return;
+      const have = new Set([...loc.map((x) => norm(x.label)), ...(kd.multi ? splitList(el.value).slice(0, -1).map(norm) : [])]);
+      const all = [...loc, ...r.filter((x) => !have.has(norm(x.label)) && have.add(norm(x.label)))].slice(0, AC_MAX);
+      acShow(all, all.length ? "" : "Sin sugerencias para «" + term + "».");
+    } catch (e) { if (seq === AC.seq) acShow(loc, loc.length ? "" : "No se pudieron traer sugerencias (sin conexión)."); }
+  }, 300);
+}
+function acPick(i) {
+  const it = AC.items[i], el = AC.el, kd = acKind(el); if (!it || !kd) return;
+  acClose();
+  if (kd.src === "pk") { el.value = ""; pkToggle(kd.k, it.v, true); el.focus(); return; }
+  if (kd.multi) { const parts = el.value.split(/([,;])/); parts[parts.length - 1] = (parts.length > 1 ? " " : "") + it.v; el.value = parts.join("") + ", "; }
+  else el.value = it.v;
+  el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }));
+  if (kd.submit) { const f = el.form; if (f) f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); }
+  else { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (e) {} }
+}
+function acHi(i) {
+  const b = acBox(), n = AC.items.length; if (!n) return;
+  AC.i = (i + n) % n;
+  b.querySelectorAll(".aci").forEach((x, j) => { x.classList.toggle("on", j === AC.i); x.setAttribute("aria-selected", j === AC.i ? "true" : "false"); if (j === AC.i) x.scrollIntoView({ block: "nearest" }); });
+}
+document.addEventListener("input", (e) => { if (e.isTrusted === false && e.target === AC.el) return; if (acKind(e.target)) acRun(e.target); });
+document.addEventListener("focusin", (e) => { if (acKind(e.target) && e.target !== AC.el) acClose(); });
+document.addEventListener("focusout", (e) => { if (e.target === AC.el) setTimeout(() => { const a = document.activeElement; if (a !== AC.el && !(a && a.closest && a.closest("#acbox"))) acClose(); }, 250); });
+document.addEventListener("keydown", (e) => {
+  if (e.target !== AC.el || acBox().hidden) return;
+  if (e.key === "ArrowDown") { e.preventDefault(); acHi(AC.i + 1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); acHi(AC.i - 1); }
+  else if (e.key === "Enter" && AC.i >= 0) { e.preventDefault(); acPick(AC.i); }
+  else if (e.key === "Escape") { e.preventDefault(); acClose(); }
+});
+// Se elige con el clic (no al apoyar el dedo, así se puede deslizar la lista en el celular); mousedown sin acción para no perder el foco
+document.addEventListener("mousedown", (e) => { if (e.target.closest && e.target.closest("#acbox")) e.preventDefault(); });
+document.addEventListener("click", (e) => { const o = e.target.closest && e.target.closest("[data-aci]"); if (o) { e.preventDefault(); e.stopPropagation(); acPick(+o.dataset.aci); } }, true);
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest || (!e.target.closest("#acbox") && e.target !== AC.el)) acClose(); });
+window.addEventListener("resize", acPlace); window.addEventListener("scroll", acPlace, { passive: true });
 window.addEventListener("hashchange", () => { const old = S.netId; fromHash(); if (S.netId !== old && NET.started) openArtist(S.netId); render(); });
 render();
 
