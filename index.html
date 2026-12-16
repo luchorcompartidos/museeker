@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="v0.0.5">
+<meta name="app-version" content="v0.0.6">
 <title>Museeker</title>
 <meta name="description" content="Descubrí artistas, discos y canciones encadenando criterios.">
 <meta name="theme-color" content="#15181D">
@@ -80,6 +80,19 @@ h2{margin:0;font-family:'Space Grotesk',sans-serif}
 select{height:44px;border-radius:10px;border:1px solid #3A3F49;background:#111317;color:#F2F2EE;padding:0 12px;font-size:15px;max-width:320px}
 header .vs-ver{background:transparent;border-color:#3A3F49;color:#A3A8B3}
 header .vs-ver.new{border-color:#F5B841;color:#F5B841}
+.libb{display:flex;flex-wrap:wrap;gap:6px}
+.mini{height:34px;padding:0 12px;border-radius:999px;border:1px solid #3A3F49;background:transparent;color:#C9CDD4;font-size:13px}
+.mini.on{border-color:#F5B841;color:#F5B841;background:#2C2416}
+button.lk{border:none;font-family:inherit}
+.pl{background:#F5B841;color:#111317}.dz{background:#A238FF;color:#fff}
+.player{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#15181D;border-top:1px solid #3A3F49;box-shadow:0 -8px 24px rgba(0,0,0,.45);max-height:72vh;overflow:auto}
+.player .wrap{padding:12px 24px 16px;display:flex;flex-direction:column;gap:10px}
+.player iframe{width:100%;border:0;border-radius:12px;background:#111317}
+body.plon main{padding-bottom:460px}
+.trk{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 0;border-bottom:1px solid #2A2E36}
+.trk audio{height:36px;flex:1 1 240px;min-width:0}
+.banner{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;border:1px solid #F5B841;background:#2C2416}
+@media (max-width:560px){.player .wrap{padding:10px 16px 14px}body.plon main{padding-bottom:420px}}
 @media (max-width:560px){header{position:static}nav{flex-wrap:nowrap;overflow-x:auto;width:100%}.nav{flex:none}main{padding:20px 16px 48px}header .wrap{padding:10px 16px}h1{font-size:30px!important}}
 </style>
 </head>
@@ -96,12 +109,13 @@ header .vs-ver.new{border-color:#F5B841;color:#F5B841}
   </div>
 </header>
 <main class="wrap" id="app"></main>
+<div id="player" class="player" role="region" aria-label="Reproductor" hidden></div>
 
 <script>
 "use strict";
 // ===== Estado (se guarda en este navegador) =====
 const KEY = "museeker_v1";
-const DEF = { screen: "search", criteria: ["gusto", "origen", "red"], mode: "all", tab: "todos", platform: "ambas", hideKnown: true, region: "Argentina" };
+const DEF = { screen: "search", criteria: ["gusto", "origen", "red"], mode: "all", tab: "todos", platform: "ambas", listen: "buttons", deezer: false, useFavs: true, hideKnown: true, region: "Argentina" };
 let S = { ...DEF };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) {}
 const SCREENS = ["search", "results", "artist", "prefs"];
@@ -189,6 +203,43 @@ function short(k) {
 }
 const spUrl = (t) => "https://open.spotify.com/search/" + q(t);
 const ytUrl = (t) => "https://www.youtube.com/results?search_query=" + q(t);
+
+// ===== Mis artistas (Etapa 5): favoritos y «ya lo conozco», guardados en este dispositivo =====
+// Clave aparte de localStorage (museeker_lib_v1) para poder pasarla a Firebase más adelante sin tocar el resto del estado.
+const LIB_KEY = "museeker_lib_v1";
+let LIB = { fav: {}, known: {} }, LIBN = null;
+try { const l = JSON.parse(localStorage.getItem(LIB_KEY) || "null"); if (l && typeof l === "object") LIB = { fav: l.fav || {}, known: l.known || {} }; } catch (e) {}
+const saveLib = () => { LIBN = null; try { localStorage.setItem(LIB_KEY, JSON.stringify(LIB)); } catch (e) {} };
+const libNames = () => LIBN || (LIBN = { fav: new Set(Object.values(LIB.fav).map((e) => norm(e.name))), known: new Set(Object.values(LIB.known).map((e) => norm(e.name))) });
+const libHas = (kind, x) => !!(x.mbid && LIB[kind][x.mbid]) || libNames()[kind].has(norm(x.name));
+function libToggle(kind, x) { // devuelve true si quedó marcado
+  const L = LIB[kind], n = norm(x.name), ks = Object.keys(L).filter((k) => (x.mbid && k === x.mbid) || norm(L[k].name) === n);
+  if (ks.length) ks.forEach((k) => delete L[k]);
+  else L[x.mbid || "n:" + n] = { name: x.name, mbid: x.mbid || "", pic: x.pic || "", at: Date.now() };
+  saveLib(); return !ks.length;
+}
+const libList = (kind) => Object.entries(LIB[kind]).map(([k, e]) => ({ k, ...e })).sort((a, b) => b.at - a.at);
+const FAV_MAX = 5; // favoritos que se suman a Gusto (los más recientes)
+const favSeeds = () => S.useFavs ? libList("fav").slice(0, FAV_MAX).map((e) => e.name) : [];
+const isKnown = (x) => libHas("known", x);
+const hideK = () => S.hideKnown && !RES.peek;
+const dataX = (x) => `data-n="${esc(x.name)}" data-m="${esc(x.mbid || "")}" data-p="${esc(x.pic || "")}"`;
+const xOf = (b) => ({ name: b.dataset.n, mbid: b.dataset.m || undefined, pic: b.dataset.p || undefined });
+function libBtns(x) {
+  const f = libHas("fav", x), k = libHas("known", x);
+  return `<div class="libb"><button class="mini ${f ? "on" : ""}" data-act="fav" ${dataX(x)} aria-pressed="${f}">${f ? "★ Favorito" : "☆ Favorito"}</button>
+    <button class="mini ${k ? "on" : ""}" data-act="knw" ${dataX(x)} aria-pressed="${k}">${k ? "✓ Ya lo conozco" : "Ya lo conozco"}</button></div>`;
+}
+function listenBtns(x) { // según Preferencias: botones que abren la app o reproductor acá, y la vista previa de Deezer
+  const out = [];
+  if (S.listen === "embed") out.push(`<button class="lk pl" data-act="play" ${dataX(x)}>▶ Escuchar acá</button>`);
+  else {
+    if (S.platform !== "youtube") out.push(`<a class="lk sp" href="${spUrl(x.name)}" target="_blank" rel="noopener">Abrir en Spotify</a>`);
+    if (S.platform !== "spotify") out.push(`<a class="lk yt" href="${ytUrl(x.name)}" target="_blank" rel="noopener">Abrir en YouTube</a>`);
+  }
+  if (S.deezer) out.push(`<button class="lk dz" data-act="play" data-v="deezer" ${dataX(x)}>Vista previa</button>`);
+  return out.join("");
+}
 const XICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
 // ===== Pantallas =====
@@ -205,7 +256,9 @@ function editor(k) {
   const ph = { gusto: "Ej.: Spinetta, Soda Stereo", genero: "Ej.: Rock progresivo, Folklore", red: "Ej.: Luis Alberto Spinetta" }[k];
   const chips = k === "genero" ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${Object.keys(GENRES).filter((g) => !splitList(v.genero).map(norm).includes(norm(g))).slice(0, 14)
     .map((g) => `<button class="gch" data-act="addg" data-k="${esc(g)}">+ ${esc(g)}</button>`).join("")}</div>` : "";
-  return `<input id="${id}" class="cvi" data-cv="${k}" value="${esc(v[k])}" placeholder="${ph}" aria-label="${CATALOG[k].label}">${chips}`;
+  const fs = k === "gusto" ? favSeeds() : [];
+  const fh = fs.length ? `<div class="mut" style="font-size:13px;margin-top:6px">Además se usan tus favoritos: ${esc(fs.join(", "))}. Se cambia en Preferencias.</div>` : "";
+  return `<input id="${id}" class="cvi" data-cv="${k}" value="${esc(v[k])}" placeholder="${ph}" aria-label="${CATALOG[k].label}">${chips}${fh}`;
 }
 function vSearch() {
   const n = S.criteria.length, conn = S.mode === "all" ? "Y además" : "O bien";
@@ -500,14 +553,16 @@ const QNAME = { ...Object.fromEntries(Object.entries(COUNTRIES).map(([n, [, qid]
 // Cada constructor devuelve artistas { name, mbid?, det, why, src, pic? } y avisa el paso con step()
 const BUILD = {
   async gusto(v, step, note) {
-    const out = [], names = splitList(v.gusto).slice(0, 5);
-    if (!names.length) { note("Escribí uno o más artistas que te gusten."); return out; }
+    const out = [], typed = splitList(v.gusto).slice(0, 5), favs = (v.favs || []).filter((f) => !typed.some((t) => norm(t) === norm(f)));
+    const names = [...typed, ...favs];
+    if (!names.length) { note("Escribí uno o más artistas que te gusten, o marcá favoritos en los resultados."); return out; }
+    if (favs.length) note(`También se usan tus favoritos: ${favs.join(", ")}.`);
     for (const n of names) {
       step(`Gusto: buscando «${n}» en MusicBrainz…`);
       let a = null; try { a = await mbFirst(n); } catch (e) { note(`No pude buscar «${n}» en MusicBrainz (${e.message}).`); continue; }
       if (!a) { note(`No encontré «${n}» en MusicBrainz.`); continue; }
       step(`Gusto: artistas parecidos a ${a.name} (ListenBrainz)…`);
-      try { (await lbSimilar(a.id)).forEach((s) => out.push({ name: s.name, mbid: s.mbid, det: s.listens ? fmtN(s.listens) + " escuchas en ListenBrainz" : s.det || "", why: "Parecido a " + a.name, src: "ListenBrainz" })); }
+      try { (await lbSimilar(a.id)).forEach((s) => out.push({ name: s.name, mbid: s.mbid, det: s.listens ? fmtN(s.listens) + " escuchas en ListenBrainz" : s.det || "", why: "Parecido a " + a.name + (favs.includes(n) ? " (tu favorito)" : ""), src: "ListenBrainz" })); }
       catch (e) { note(`No pude traer los parecidos a ${a.name} (${e.message}).`); }
     }
     return out;
@@ -590,8 +645,8 @@ function dedupe(list) { // el mismo artista puede venir de dos fuentes: se junta
   }
   return [...new Set(m.values())].sort((a, b) => b.whys.length - a.whys.length);
 }
-const RES = { gen: 0, sig: "", sec: {}, comb: null, show: 30 };
-const sigOf = () => JSON.stringify([S.criteria, S.criteria.map((k) => k === "origen" ? [S.cv.origen, S.cv.lugar] : S.cv[k])]);
+const RES = { gen: 0, sig: "", sec: {}, comb: null, show: 30, peek: false };
+const sigOf = () => JSON.stringify([S.criteria, S.criteria.map((k) => k === "origen" ? [S.cv.origen, S.cv.lugar] : k === "gusto" ? [S.cv.gusto, favSeeds()] : S.cv[k])]);
 function runResults(force) {
   const sig = sigOf(); if (!force && sig === RES.sig) return;
   const g = ++RES.gen; RES.sig = sig; RES.sec = {}; RES.comb = { step: "Esperando los criterios…", facts: null, notes: [] }; RES.show = 30;
@@ -599,7 +654,7 @@ function runResults(force) {
   for (const k of S.criteria) {
     const sec = RES.sec[k] = { items: null, notes: [], err: "", step: "En espera…" };
     const step = (t) => { if (g === RES.gen) { sec.step = t; paintRes(); } }, note = (t) => { if (g === RES.gen) sec.notes.push(t); };
-    BUILD[k]({ ...S.cv }, step, note).then((l) => { if (g !== RES.gen) return; sec.items = dedupe(l); sec.step = ""; paintRes(); doneAll(); },
+    BUILD[k]({ ...S.cv, favs: favSeeds() }, step, note).then((l) => { if (g !== RES.gen) return; sec.items = dedupe(l); sec.step = ""; paintRes(); doneAll(); },
       (e) => { if (g !== RES.gen) return; sec.items = []; sec.err = "No pude armar este criterio (" + (e && e.message || "error") + ")."; sec.step = ""; paintRes(); doneAll(); });
   }
   paintRes();
@@ -691,10 +746,9 @@ function combCard(x, n) {
   return `<article class="card res">
     <div style="display:flex;gap:12px;align-items:center">${pic}
       <div style="min-width:0"><div class="lbl">Cumple ${x.score} de ${n}</div><div class="disp" style="font-weight:700;font-size:18px;line-height:1.2">${esc(x.name)}</div>${x.det ? `<div class="sub" style="font-size:13px">${esc(x.det)}</div>` : ""}</div></div>
-    <div class="why col" style="gap:6px"><b>Por qué</b>${whys}</div>
+    <div class="why col" style="gap:6px"><b>Por qué</b>${whys}</div>${libBtns(x)}
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:auto">
-      ${S.platform !== "youtube" ? `<a class="lk sp" href="${spUrl(x.name)}" target="_blank" rel="noopener">Abrir en Spotify</a>` : ""}
-      ${S.platform !== "spotify" ? `<a class="lk yt" href="${ytUrl(x.name)}" target="_blank" rel="noopener">Abrir en YouTube</a>` : ""}
+      ${listenBtns(x)}
       ${x.mbid ? `<button class="ghost" style="height:40px;font-size:14px" data-act="netopen" data-k="${esc(x.mbid)}">Ver red de músicos</button>` : ""}</div></article>`;
 }
 function paintComb() {
@@ -704,14 +758,15 @@ function paintComb() {
   if (pending.length) return `<div class="col" style="gap:12px">${head}${S.criteria.map((k) => { const s = RES.sec[k]; return s && s.step ? `<div class="netload" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span>${esc(s.step)}</div>` : ""; }).join("")}
     <p class="mut" style="margin:0;font-size:13px">Faltan ${pending.length} de ${n} criterios para cruzar los resultados.</p></div>`;
   const notes = [...S.criteria.flatMap((k) => RES.sec[k].err ? [CATALOG[k].label + ": " + RES.sec[k].err] : []), ...c.notes];
-  const { items } = combined(), full = items.filter((x) => x.score === n);
+  let { items } = combined(); const hid = hideK() ? items.filter(isKnown).length : 0; if (hid) items = items.filter((x) => !isKnown(x));
+  const full = items.filter((x) => x.score === n);
   let list = S.mode === "all" ? full : items, extra = "";
   if (S.mode === "all" && !full.length && items.length) { const best = items[0].score; list = items.filter((x) => x.score === best);
     extra = `<p style="margin:0">Ningún artista cumple los ${n} criterios a la vez. Estos son los que cumplen más (${best} de ${n}); probá con «Que cumpla alguno» o sacá un criterio.</p>`; }
   const cnt = `<span class="mut" style="font-size:14px;font-weight:400;font-family:Inter,sans-serif">${list.length} ${list.length === 1 ? "artista" : "artistas"}</span>`;
   return `<div class="col" style="gap:12px"><div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:10px">${head}${c.step ? "" : cnt}</div>
     ${c.step ? `<div class="netload" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span>${esc(c.step)}</div>` : ""}
-    ${notes.map((t) => `<p class="mut" style="margin:0;font-size:13px">${esc(t)}</p>`).join("")}${extra}
+    ${notes.map((t) => `<p class="mut" style="margin:0;font-size:13px">${esc(t)}</p>`).join("")}${knownNote(hid)}${extra}
     ${list.length ? `<div class="grid">${list.slice(0, RES.show).map((x) => combCard(x, n)).join("")}</div>` : c.step ? "" : '<p class="mut" style="margin:0">No salió ningún artista con estos criterios.</p>'}
     ${list.length > RES.show ? `<button class="ghost" style="align-self:flex-start" data-act="more">Ver más (${list.length - RES.show} restantes)</button>` : ""}</div>`;
 }
@@ -721,27 +776,102 @@ function resCard(x, k) {
   return `<article class="card res">
     <div style="display:flex;gap:12px;align-items:center">${pic}
       <div style="min-width:0"><div class="lbl">Artista</div><div class="disp" style="font-weight:700;font-size:18px;line-height:1.2">${esc(x.name)}</div>${x.det ? `<div class="sub" style="font-size:13px">${esc(x.det)}</div>` : ""}</div></div>
-    <div class="why"><b>Por qué: </b>${esc(x.whys.join(" · "))}</div>
+    <div class="why"><b>Por qué: </b>${esc(x.whys.join(" · "))}</div>${libBtns(x)}
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:auto">
-      ${S.platform !== "youtube" ? `<a class="lk sp" href="${spUrl(x.name)}" target="_blank" rel="noopener">Abrir en Spotify</a>` : ""}
-      ${S.platform !== "spotify" ? `<a class="lk yt" href="${ytUrl(x.name)}" target="_blank" rel="noopener">Abrir en YouTube</a>` : ""}
+      ${listenBtns(x)}
       ${x.mbid ? `<button class="ghost" style="height:40px;font-size:14px" data-act="netopen" data-k="${esc(x.mbid)}">Ver red de músicos</button>` : ""}</div></article>`;
+}
+function knownNote(hid) {
+  if (hid) return `<p class="mut" style="margin:0;font-size:13px">Quedaron afuera ${hid} ${hid === 1 ? "artista que ya conocés" : "artistas que ya conocés"}. <button class="lnk" data-act="peek">Mostrarlos igual</button></p>`;
+  return RES.peek && S.hideKnown ? `<p class="mut" style="margin:0;font-size:13px">Se muestran también los que ya conocés. <button class="lnk" data-act="peek">Ocultarlos</button></p>` : "";
 }
 function paintRes() {
   const el = document.getElementById("resBody"); if (!el) return;
   const tab = S.criteria.includes(S.tab) ? S.tab : "todos";
-  if (tab === "todos") { el.innerHTML = S.criteria.length ? paintComb() : '<p class="mut" style="margin:0">Sumá al menos un criterio en Buscar.</p>'; return; }
-  el.innerHTML = S.criteria.filter((k) => tab === k).map((k) => {
+  const stale = RES.sig && sigOf() !== RES.sig ? `<div class="banner" role="status"><span>Cambiaron tus favoritos, que se usan en Gusto.</span><button class="ghost" data-act="resretry">Actualizar resultados</button></div>` : "";
+  if (tab === "todos") { el.innerHTML = stale + (S.criteria.length ? paintComb() : '<p class="mut" style="margin:0">Sumá al menos un criterio en Buscar.</p>'); return; }
+  el.innerHTML = stale + S.criteria.filter((k) => tab === k).map((k) => {
     const s = RES.sec[k]; if (!s) return "";
-    const items = s.items || [], max = tab === "todos" ? 12 : 60;
+    const all = s.items || [], hid = hideK() ? all.filter(isKnown).length : 0, items = hid ? all.filter((x) => !isKnown(x)) : all, max = 60;
     return `<div class="col" style="gap:12px"><h2 style="font-size:20px;display:flex;align-items:center;gap:10px"><span class="dot" style="background:${COLORS[k]}"></span>${esc(CATALOG[k].label)}: ${esc(short(k))}
         ${s.items ? `<span class="mut" style="font-size:14px;font-weight:400;font-family:Inter,sans-serif">${items.length} ${items.length === 1 ? "artista" : "artistas"}</span>` : ""}</h2>
       ${s.step ? `<div class="netload" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span>${esc(s.step)}</div>` : ""}
       ${s.err ? `<div class="card" style="padding:12px 16px;border-color:#7A3B3B">${esc(s.err)} <button class="ghost" data-act="resretry">Reintentar</button></div>` : ""}
-      ${s.notes.map((t) => `<p class="mut" style="margin:0;font-size:13px">${esc(t)}</p>`).join("")}
+      ${s.notes.map((t) => `<p class="mut" style="margin:0;font-size:13px">${esc(t)}</p>`).join("")}${knownNote(hid)}
       ${items.length ? `<div class="grid">${items.slice(0, max).map((x) => resCard(x, k)).join("")}</div>` : s.items && !s.err ? '<p class="mut" style="margin:0">No salió ningún artista con este criterio.</p>' : ""}
-      ${items.length > max ? (tab === "todos" ? `<button class="ghost" style="align-self:flex-start" data-act="tab" data-k="${k}">Ver los ${items.length}</button>` : `<p class="mut" style="margin:0;font-size:13px">Se muestran ${max} de ${items.length}.</p>`) : ""}</div>`;
+      ${items.length > max ? `<p class="mut" style="margin:0;font-size:13px">Se muestran ${max} de ${items.length}.</p>` : ""}</div>`;
   }).join("") || '<p class="mut" style="margin:0">Sumá al menos un criterio en Buscar.</p>';
+}
+
+// ===== Reproductor (Etapa 5): Spotify y YouTube embebidos, vista previa de Deezer =====
+// Sin APIs con clave: el id de Spotify y el canal de YouTube salen de los links del artista en MusicBrainz.
+// Si MusicBrainz no los tiene, queda el botón que abre la búsqueda. Deezer: sus 30 s de vista previa (por JSONP).
+const PL = { x: null, tabs: [], tab: "", d: {}, gen: 0 };
+const PL_N = { spotify: "Spotify", youtube: "YouTube", deezer: "Vista previa (Deezer)" };
+async function mbLinks(id) {
+  const a = await mbFetch("artist/" + id + "?inc=url-rels"), out = {};
+  for (const r of a.relations || []) {
+    const u = (r.url && r.url.resource) || ""; let m;
+    if (!out.sp && (m = u.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?artist\/([A-Za-z0-9]{22})/))) out.sp = m[1];
+    if (!out.yt && (m = u.match(/youtube\.com\/channel\/UC([\w-]{22})/))) out.yt = m[1];
+  }
+  return out;
+}
+function openPlayer(x, start) {
+  const tabs = S.listen === "embed" ? [...(S.platform !== "youtube" ? ["spotify"] : []), ...(S.platform !== "spotify" ? ["youtube"] : []), ...(S.deezer ? ["deezer"] : [])] : ["deezer"];
+  Object.assign(PL, { x, tabs, tab: tabs.includes(start) ? start : tabs[0], d: {}, gen: PL.gen + 1 });
+  paintPlayer(); plLoad(PL.tab);
+}
+function closePlayer() { Object.assign(PL, { x: null, d: {}, gen: PL.gen + 1 }); paintPlayer(); }
+async function plLoad(tab) {
+  const x = PL.x, g = PL.gen, d = PL.d[tab] = { st: "load" }, alive = () => g === PL.gen;
+  paintPlayer();
+  try {
+    if (tab === "deezer") {
+      const sr = await dzFetch("search/artist?q=" + q(x.name) + "&limit=5"), list = sr.data || [];
+      const a = list.find((y) => norm(y.name) === norm(x.name)) || list[0];
+      if (!a) d.st = "none";
+      else { // los links de vista previa vencen: el top se pide siempre, sin caché
+        const t = await jsonp("https://api.deezer.com/artist/" + a.id + "/top?limit=8");
+        Object.assign(d, { tracks: (t.data || []).filter((y) => y.preview), dzName: a.name, link: a.link, same: norm(a.name) === norm(x.name) });
+        d.st = d.tracks.length ? "ok" : "none";
+      }
+    } else {
+      let id = x.mbid, other = "";
+      if (!id) { const a = await mbFirst(x.name); if (a) { id = a.id; if (norm(a.name) !== norm(x.name)) other = a.name; } }
+      const lk = id ? await mbLinks(id) : {};
+      if (tab === "spotify" && lk.sp) Object.assign(d, { st: "ok", url: "https://open.spotify.com/embed/artist/" + lk.sp, other });
+      else if (tab === "youtube" && lk.yt) Object.assign(d, { st: "ok", url: "https://www.youtube-nocookie.com/embed/videoseries?list=UU" + lk.yt, other });
+      else d.st = "none";
+    }
+  } catch (e) { Object.assign(d, { st: "err", msg: e.message }); }
+  if (alive()) paintPlayer();
+}
+function paintPlayer() {
+  const el = document.getElementById("player"); if (!el) return;
+  if (!PL.x) { el.hidden = true; el.innerHTML = ""; document.body.classList.remove("plon"); return; }
+  el.hidden = false; document.body.classList.add("plon");
+  const x = PL.x, t = PL.tab, d = PL.d[t] || { st: "load" };
+  const open = t === "youtube" ? `<a class="lk yt" href="${ytUrl(x.name)}" target="_blank" rel="noopener">Abrir en YouTube</a>`
+    : t === "spotify" ? `<a class="lk sp" href="${spUrl(x.name)}" target="_blank" rel="noopener">Abrir en Spotify</a>`
+    : d.link ? `<a href="${esc(d.link)}" target="_blank" rel="noopener" style="font-size:13px">Abrir en Deezer</a>` : "";
+  let body = "";
+  if (d.st === "load") body = `<div class="netload" role="status"><span class="spin" aria-hidden="true"></span>Buscando a ${esc(x.name)} en ${t === "deezer" ? "Deezer" : "MusicBrainz"}…</div>`;
+  else if (d.st === "err") body = `<p style="margin:0">No pude cargarlo (${esc(d.msg)}). <button class="lnk" data-act="pltab" data-k="${t}">Reintentar</button></p>`;
+  else if (d.st === "none") body = `<p class="mut" style="margin:0">${t === "deezer" ? "Deezer no tiene vistas previas de este artista." : `MusicBrainz no tiene el ${t === "spotify" ? "link de Spotify" : "canal de YouTube"} de este artista, así que no se puede reproducir acá. Abrilo con el botón.`}</p>`;
+  else if (t === "spotify") body = `<iframe title="Spotify: ${esc(x.name)}" src="${esc(d.url)}" height="352" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"></iframe>`;
+  else if (t === "youtube") body = `<iframe title="YouTube: ${esc(x.name)}" src="${esc(d.url)}" style="aspect-ratio:16/9;max-width:640px;height:auto" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+  else body = (d.same ? "" : `<p class="mut" style="margin:0;font-size:13px">En Deezer encontré a «${esc(d.dzName)}»: puede no ser el mismo artista.</p>`)
+    + d.tracks.map((y) => `<div class="trk"><div style="flex:1 1 200px;min-width:0"><div style="font-weight:600">${esc(y.title)}</div><div class="mut" style="font-size:13px">${esc((y.album && y.album.title) || "")}</div></div>
+      <audio controls preload="none" src="${esc(y.preview)}" aria-label="Vista previa de ${esc(y.title)}"></audio></div>`).join("")
+    + `<p class="mut" style="margin:0;font-size:12px">Vistas previas de 30 segundos de Deezer.</p>`;
+  const other = d.other ? `<p class="mut" style="margin:0;font-size:13px">Se usó «${esc(d.other)}» de MusicBrainz: puede no ser el mismo artista.</p>` : "";
+  el.innerHTML = `<div class="wrap">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
+      <div style="min-width:0"><div class="lbl">Escuchando</div><div class="disp" style="font-weight:700;font-size:18px">${esc(x.name)}</div></div>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">${open}<button class="x" data-act="plclose" aria-label="Cerrar el reproductor">${XICON}</button></div></div>
+    ${PL.tabs.length > 1 ? `<div role="tablist" aria-label="Dónde escuchar" style="display:flex;flex-wrap:wrap;gap:6px">${PL.tabs.map((k) => `<button class="tab ${k === t ? "on" : ""}" role="tab" aria-selected="${k === t}" data-act="pltab" data-k="${k}">${PL_N[k]}</button>`).join("")}</div>` : ""}
+    ${other}${body}</div>`;
 }
 
 // ----- Pintado (solo el cuerpo, así no se pierde lo que se escribe en el buscador) -----
@@ -787,7 +917,8 @@ function paintNet() {
     h += `<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:center">
       <div class="disp" aria-hidden="true" style="width:96px;height:96px;border-radius:50%;background:#2C2416;color:#F5B841;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:36px">${esc(initials(a.name))}</div>
       <div style="min-width:0"><div class="lbl">Artista de referencia</div><h2 style="font-size:34px;margin:0;letter-spacing:-.6px">${esc(a.name)}</h2>${det ? `<div class="sub">${esc(det)}</div>` : ""}
-        <a href="https://musicbrainz.org/artist/${esc(a.id)}" target="_blank" rel="noopener" style="font-size:13px">Ver en MusicBrainz</a></div></div>
+        <a href="https://musicbrainz.org/artist/${esc(a.id)}" target="_blank" rel="noopener" style="font-size:13px">Ver en MusicBrainz</a>
+        <div class="col" style="gap:8px;margin-top:10px"><div style="display:flex;flex-wrap:wrap;gap:8px">${listenBtns({ name: a.name, mbid: a.id })}</div>${libBtns({ name: a.name, mbid: a.id })}</div></div></div>
     <div class="row">
       <div class="main-col">
         <h2 style="font-size:20px">${NET.isGroup ? "Integrantes" : "Bandas y proyectos"}</h2>${main.length ? main.map(rowRel).join("") : '<p class="mut" style="margin:0">MusicBrainz no tiene ' + (NET.isGroup ? "integrantes" : "bandas ni proyectos") + " cargados.</p>"}
@@ -817,18 +948,37 @@ function ensureNet() { if (NET.started) return; NET.started = true; if (S.netId)
 function vPrefs() {
   const pl = [["spotify", "Spotify"], ["youtube", "YouTube"], ["ambas", "Las dos"]].map(([id, l]) =>
     `<button class="opt ${S.platform === id ? "on" : ""}" role="radio" aria-checked="${S.platform === id}" data-act="plat" data-k="${id}">${l}</button>`).join("");
+  const lm = [["buttons", "Botones (abre la app)"], ["embed", "Reproductor acá"]].map(([id, l]) =>
+    `<button class="opt ${S.listen === id ? "on" : ""}" role="radio" aria-checked="${S.listen === id}" data-act="lmode" data-k="${id}">${l}</button>`).join("");
+  const libRow = (kind, e) => `<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #2A2E36">
+      <div style="flex:1 1 auto;min-width:0;font-weight:600">${e.mbid ? `<button class="lnk" data-act="netopen" data-k="${esc(e.mbid)}">${esc(e.name)}</button>` : esc(e.name)}</div>
+      <button class="x" style="width:36px;height:36px" data-act="librm" data-kind="${kind}" data-k="${esc(e.k)}" aria-label="Sacar a ${esc(e.name)} de ${kind === "fav" ? "favoritos" : "los que ya conozco"}">${XICON}</button></div>`;
+  const libBox = (kind, title, empty) => { const l = libList(kind); return `<div class="col" style="gap:4px;flex:1 1 260px;min-width:0"><h3 style="font-size:15px;margin:0 0 4px">${title} <span class="mut" style="font-weight:400">(${l.length})</span></h3>
+      ${l.length ? l.map((e) => libRow(kind, e)).join("") : `<p class="mut" style="margin:0;font-size:13px">${empty}</p>`}</div>`; };
   const reg = ["Argentina", "Cono Sur", "Latinoamérica", "Cualquier lugar"].map((r) => `<option${S.region === r ? " selected" : ""}>${r}</option>`).join("");
   return `<section class="col" style="gap:22px;max-width:720px">
     <h1 style="font-size:34px;margin:0">Preferencias</h1>
     <div class="card col" style="border-radius:16px;padding:18px;gap:12px"><h2 style="font-size:16px;font-family:inherit">¿Dónde querés escuchar los resultados?</h2>
       <div role="radiogroup" aria-label="Plataforma" style="display:flex;flex-wrap:wrap;gap:8px">${pl}</div>
-      <p class="mut" style="margin:0;font-size:13px">Los botones de cada resultado se muestran según esta elección.</p></div>
+      <p class="mut" style="margin:0;font-size:13px">Los botones y el reproductor de cada resultado se muestran según esta elección.</p></div>
+    <div class="card col" style="border-radius:16px;padding:18px;gap:12px"><h2 style="font-size:16px;font-family:inherit">¿Cómo querés escuchar?</h2>
+      <div role="radiogroup" aria-label="Cómo escuchar" style="display:flex;flex-wrap:wrap;gap:8px">${lm}</div>
+      <p class="mut" style="margin:0;font-size:13px">«Reproductor acá» abre Spotify o YouTube dentro de Museeker cuando MusicBrainz tiene el link del artista; si no, queda el botón para abrirlo afuera.</p>
+      <div style="display:flex;align-items:center;gap:14px;border-top:1px solid #2A2E36;padding-top:12px">
+        <button class="sw ${S.deezer ? "on" : ""}" role="switch" aria-checked="${S.deezer}" aria-label="Mostrar vista previa de Deezer" data-act="dzp"><span></span></button>
+        <div><div style="font-weight:600">Vista previa de Deezer</div><div class="mut" style="font-size:13px">Suma un botón para escuchar 30 segundos de sus temas más escuchados, sin salir de la app.</div></div></div></div>
     <div class="card col" style="border-radius:16px;padding:18px;gap:10px"><h2 style="font-size:16px;font-family:inherit">Región por defecto</h2>
       <label for="region" class="mut" style="font-size:13px">Se usa como punto de partida en “Procedencia”</label>
       <select id="region">${reg}</select></div>
     <div class="card" style="border-radius:16px;padding:18px;display:flex;align-items:center;gap:14px">
       <button class="sw ${S.hideKnown ? "on" : ""}" role="switch" aria-checked="${S.hideKnown}" aria-label="Ocultar artistas que ya marqué como conocidos" data-act="known"><span></span></button>
-      <div><div style="font-weight:600">Ocultar lo que ya conozco</div><div class="mut" style="font-size:13px">No recomendar artistas que marqué como escuchados.</div></div></div>
+      <div><div style="font-weight:600">Ocultar lo que ya conozco</div><div class="mut" style="font-size:13px">No recomendar los artistas que marqué con «Ya lo conozco».</div></div></div>
+    <div class="card" style="border-radius:16px;padding:18px;display:flex;align-items:center;gap:14px">
+      <button class="sw ${S.useFavs ? "on" : ""}" role="switch" aria-checked="${S.useFavs}" aria-label="Usar mis favoritos en Gusto" data-act="ufav"><span></span></button>
+      <div><div style="font-weight:600">Usar mis favoritos en «Gusto»</div><div class="mut" style="font-size:13px">Los ${FAV_MAX} favoritos más recientes se suman a los artistas que escribís en Gusto, para buscar parecidos.</div></div></div>
+    <div class="card col" style="border-radius:16px;padding:18px;gap:12px"><h2 style="font-size:16px;font-family:inherit">Mis artistas</h2>
+      <p class="mut" style="margin:0;font-size:13px">Se guardan en este dispositivo. Los marcás desde los resultados o la Red de músicos.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:20px">${libBox("fav", "★ Favoritos", "Todavía no marcaste favoritos.")}${libBox("known", "✓ Ya los conozco", "Todavía no marcaste ninguno.")}</div></div>
     <button class="btn" style="align-self:flex-start" data-act="go" data-k="search">Guardar y volver a buscar</button>
   </section>`;
 }
@@ -858,12 +1008,22 @@ document.addEventListener("click", (e) => {
     case "more": RES.show += 30; paintRes(); break;
     case "plat": set({ platform: k }); break;
     case "known": set({ hideKnown: !S.hideKnown }); break;
+    case "lmode": set({ listen: k }); break;
+    case "dzp": set({ deezer: !S.deezer }); break;
+    case "ufav": set({ useFavs: !S.useFavs }); break;
+    case "fav": case "knw": libToggle(b.dataset.act === "fav" ? "fav" : "known", xOf(b)); repaintLib(); break;
+    case "librm": delete LIB[b.dataset.kind][k]; saveLib(); render(); break;
+    case "peek": RES.peek = !RES.peek; paintRes(); break;
+    case "play": openPlayer(xOf(b), b.dataset.v); break;
+    case "pltab": PL.tab = k; if (!PL.d[k] || PL.d[k].st === "err") plLoad(k); else paintPlayer(); break;
+    case "plclose": closePlayer(); break;
     case "usered": if (NET.a) S.cv.red = NET.a.name; set({ screen: "search", criteria: S.criteria.includes("red") ? S.criteria : [...S.criteria, "red"] }); break;
     case "netq": if (S.screen !== "artist") set({ screen: "artist" }); netSearch(k, true); break;
     case "netopen": if (S.screen !== "artist") { S.netId = k; NET.started = false; set({ screen: "artist" }); } else { NET.started = true; openArtist(k); } break;
     case "netretry": if (NET.retry) NET.retry(); break;
   }
 });
+function repaintLib() { if (S.screen === "results") paintRes(); else if (S.screen === "artist") paintNet(); else render(); }
 document.addEventListener("submit", (e) => { if (e.target.id !== "netForm") return; e.preventDefault(); NET.started = true; netSearch(document.getElementById("netQ").value, false); });
 document.addEventListener("change", (e) => { if (e.target.id === "region") set({ region: e.target.value }); });
 // Los valores de cada criterio se guardan al escribir, sin volver a pintar (así no se pierde el foco)
