@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="v0.0.14">
+<meta name="app-version" content="v0.0.15">
 <title>Museeker</title>
 <meta name="description" content="Descubrí artistas, discos y canciones encadenando criterios.">
 <meta name="theme-color" content="#15181D">
@@ -71,6 +71,7 @@ h2{margin:0;font-family:'Space Grotesk',sans-serif}
 .sw span{width:24px;height:24px;border-radius:50%;background:#F2F2EE;display:block}
 .cvi{width:100%;height:44px;border-radius:10px;border:1px solid #3A3F49;background:#111317;color:#F2F2EE;padding:0 12px;font-size:15px;font-family:inherit;min-width:0;flex:1 1 220px}
 .cvi:focus-visible{outline:2px solid #F5B841;outline-offset:2px}
+.col>.cvi{flex:0 0 auto} /* en columna, flex-basis 220px estiraba el campo a lo alto */
 .gch{height:32px;padding:0 10px;border-radius:999px;border:1px solid #4A3A44;background:transparent;color:#E58BB0;font-size:13px}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .netf{display:flex;gap:10px;flex-wrap:wrap;max-width:680px}
@@ -89,6 +90,8 @@ header .vs-ver.new{border-color:#F5B841;color:#F5B841}
 .mini.on{border-color:#F5B841;color:#F5B841;background:#2C2416}
 button.lk{border:none;font-family:inherit}
 .pl{background:#F5B841;color:#111317}.dz{background:#A238FF;color:#fff}
+.sptoast{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:30;width:min(560px,calc(100% - 24px));display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:14px;border:1px solid #1DB954;background:#15181D;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+body.plon .sptoast{bottom:calc(72vh + 12px)}
 .player{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#15181D;border-top:1px solid #3A3F49;box-shadow:0 -8px 24px rgba(0,0,0,.45);max-height:72vh;overflow:auto}
 .player .wrap{padding:12px 24px 16px;display:flex;flex-direction:column;gap:10px}
 .player iframe{width:100%;border:0;border-radius:12px;background:#111317}
@@ -139,7 +142,7 @@ body.plon main{padding-bottom:460px}
 "use strict";
 // ===== Estado (se guarda en este navegador) =====
 const KEY = "museeker_v1";
-const DEF = { screen: "search", criteria: ["gusto", "origen", "red"], mode: "all", tab: "todos", platform: "ambas", listen: "buttons", deezer: false, useFavs: true, hideKnown: true, region: "Argentina" };
+const DEF = { screen: "search", criteria: [], mode: "all", tab: "todos", platform: "ambas", listen: "buttons", deezer: false, useFavs: true, hideKnown: true, region: "Argentina" };
 let S = { ...DEF };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) {}
 const SCREENS = ["search", "results", "artist", "prefs"];
@@ -244,6 +247,10 @@ const GENRES = { "Rock": ["rock", 152], "Rock nacional": ["rock nacional", 152, 
 const DEF_CV = { gusto: "Luis Alberto Spinetta, Soda Stereo", genero: "Rock progresivo, Rock alternativo", idioma: ["spa"], origen: ["Argentina"], lugar: "", red: "Luis Alberto Spinetta", libre: "" };
 S.cv = { ...DEF_CV, origen: asList(S.region || "Argentina"), ...(S.redName ? { red: S.redName } : {}), ...(S.cv || {}) };
 S.cv.origen = asList(S.cv.origen); S.cv.idioma = asList(S.cv.idioma); // antes eran un solo valor
+// Cada vez que se carga la página, Buscar arranca sin criterios (v0.0.15). Las preferencias y Mis artistas se mantienen.
+const CLEAN_CV = () => ({ gusto: "", genero: "", idioma: [], origen: [], lugar: "", red: "", libre: "" });
+S.criteria = []; S.cv = CLEAN_CV();
+if (S.screen === "results") { S.screen = "search"; if (location.hash === "#results") history.replaceState(null, "", "#search"); }
 const splitList = (v) => String(v || "").split(/\s*(?:,|;|\s+y\s+)\s*/i).map((x) => x.trim()).filter(Boolean);
 function short(k) {
   const v = S.cv;
@@ -290,7 +297,7 @@ function listenBtns(x) { // según Preferencias: botones que abren la app o repr
   const out = [];
   if (S.listen === "embed") out.push(`<button class="lk pl" data-act="play" ${dataX(x)}>▶ Escuchar acá</button>`);
   else {
-    if (S.platform !== "youtube") out.push(`<a class="lk sp" href="${spUrl(x.name)}" target="_blank" rel="noopener">Abrir en Spotify</a>`);
+    if (S.platform !== "youtube") out.push(`<a class="lk sp" href="${esc(spHref(x))}" data-sp ${dataX(x)} target="_blank" rel="noopener">Abrir en Spotify</a>`);
     if (S.platform !== "spotify") out.push(`<a class="lk yt" href="${ytUrl(x.name)}" target="_blank" rel="noopener">Abrir en YouTube</a>`);
   }
   if (S.deezer) out.push(`<button class="lk dz" data-act="play" data-v="deezer" ${dataX(x)}>Vista previa</button>`);
@@ -356,10 +363,16 @@ function editor(k) {
   const ph = { gusto: "Ej.: Spinetta, Soda Stereo", genero: "Ej.: Rock progresivo, Folklore", red: "Ej.: Luis Alberto Spinetta", libre: "Ej.: bandoneón, saxo, luna" }[k];
   const chips = k === "genero" ? genChips() : "";
   const fs = k === "gusto" ? favSeeds() : [];
-  const fh = fs.length ? `<div class="mut" style="font-size:13px;margin-top:6px">Además se usan tus favoritos: ${esc(fs.join(", "))}. Se cambia en Preferencias.</div>` : "";
+  const nf = k === "gusto" ? libList("fav").length : 0;
+  const fh = fs.length ? `<div class="mut" style="font-size:13px;margin-top:6px">Además se buscan parecidos a tus favoritos: ${esc(fs.join(", "))}. <button class="lnk" data-act="ufav">No usarlos</button></div>`
+    : nf ? `<div class="mut" style="font-size:13px;margin-top:6px">Tenés ${nf} ${nf === 1 ? "favorito" : "favoritos"}. <button class="lnk" data-act="ufav">Buscar también parecidos a ${nf === 1 ? "él" : `los ${Math.min(nf, FAV_MAX)} más recientes`}</button></div>` : "";
   const lh = k === "libre" ? `<div class="mut" style="font-size:13px;margin-top:6px">Se busca en varios idiomas: lo que esté relacionado en Wikidata (instrumento que toca, tema, influencia), las etiquetas de MusicBrainz y los títulos de sus canciones. Las letras completas no se pueden buscar con fuentes gratis y sin clave.</div>` : "";
   return `<input id="${id}" class="cvi" data-cv="${k}" autocomplete="off"${["gusto", "red", "genero"].includes(k) ? ' aria-autocomplete="list"' : ""} value="${esc(v[k] || "")}" placeholder="${ph}" aria-label="${CATALOG[k].label}">${chips}${fh}${lh}`;
 }
+const goRow = (n, sum) => `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+  <button class="btn" data-act="go" data-k="results"${n ? "" : " disabled"}>Buscar recomendaciones</button>
+  <button class="ghost" data-act="clear"${n ? "" : " disabled"}>Limpiar búsqueda</button>
+  <span class="mut" style="font-size:13px">${sum}</span></div>`;
 function vSearch() {
   const n = S.criteria.length, conn = S.mode === "all" ? "Y además" : "O bien";
   const crit = S.criteria.map((k, i) => { const c = CATALOG[k]; return `<div class="col critw" data-ck="${k}" style="gap:8px">
@@ -384,11 +397,10 @@ function vSearch() {
             <button class="${S.mode === "all" ? "on" : ""}" data-act="mode" data-k="all" aria-pressed="${S.mode === "all"}">Que cumpla todos</button>
             <button class="${S.mode === "any" ? "on" : ""}" data-act="mode" data-k="any" aria-pressed="${S.mode === "any"}">Que cumpla alguno</button></div>
         </div>
+        ${n ? goRow(n, sum) : ""}
         ${n > 1 ? `<p class="mut" style="margin:0;font-size:13px">El orden importa: el primero pesa más en el % de coincidencia. Cambialo con ↑ ↓ o arrastrando ⠿.</p>` : ""}
         <div id="critList" class="col" style="gap:8px">${n ? crit : `<div class="mut" style="border:1px dashed #3A3F49;border-radius:14px;padding:28px;text-align:center">Todavía no hay criterios. Sumá el primero desde ${matchMedia("(max-width:860px)").matches ? "abajo" : "la derecha"}.</div>`}</div>
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:8px">
-          <button class="btn" data-act="go" data-k="results"${n ? "" : " disabled"}>Buscar recomendaciones</button>
-          <span class="mut" style="font-size:13px">${sum}</span></div>
+        <div style="margin-top:8px">${goRow(n, sum)}</div>
         ${GO_WARN ? `<div class="card" role="alert" style="padding:12px 16px;border-color:#7A3B3B">${esc(GO_WARN)}</div>` : ""}
       </div>
       <aside class="side"><h2 style="font-size:17px">Sumar un criterio</h2>
@@ -404,7 +416,7 @@ function vResults() {
   return `<section class="col" style="gap:20px">
     <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px">
       <div><h1 style="font-size:34px">Recomendaciones</h1><div style="display:flex;flex-wrap:wrap;gap:6px">${chips || '<span class="mut" style="font-size:13px">Sin criterios</span>'}</div></div>
-      <button class="ghost" data-act="go" data-k="search">Editar criterios</button></div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px"><button class="ghost" data-act="go" data-k="search">Editar criterios</button><button class="ghost" data-act="clear">Nueva búsqueda</button></div></div>
     <div role="tablist" aria-label="Criterio" style="display:flex;flex-wrap:wrap;gap:6px">${tabs}</div>
     <div id="resBody" class="col" style="gap:22px"></div>
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px"><span class="mut" style="font-size:13px">Combinar:</span><div class="seg" role="group" aria-label="Cómo combinar">
@@ -875,7 +887,7 @@ async function loadRef(r, g) {
 const refKeys = () => { const s = new Set(); for (const r of RES.refs.values()) { s.add(r.id); s.add("n:" + norm(r.name)); } return s; };
 const isRef = (x, ks) => ks.has(x.mbid) || ks.has("n:" + norm(x.name));
 function refCard(r) {
-  const i = r.info, from = r.from.map((k) => k === "gusto" ? "Artistas" + (r.fav ? " (tu favorito)" : "") : CATALOG[k].label).join(" y ");
+  const i = r.info, from = isFavRef(r) ? "Tu favorito, usado en Artistas" : r.from.map((k) => k === "gusto" ? "Artistas" + (r.fav ? " (tu favorito)" : "") : CATALOG[k].label).join(" y ");
   const row = (t, v) => v ? `<dt>${esc(t)}</dt><dd>${v}</dd>` : "";
   const people = (l) => l.slice(0, 14).map((b) => `<button class="lnk" data-act="netopen" data-k="${esc(b.id)}">${esc(b.name)}</button>${b.years.length ? ` <span class="mut">(${esc(b.years.join(", "))})</span>` : ""}`).join(", ") + (l.length > 14 ? ` y ${l.length - 14} más` : "");
   const sim = r.from.includes("gusto") ? (r.sim == null ? (i ? "No se pudieron traer de ListenBrainz" : "") : r.sim ? `ListenBrainz da ${r.sim} parecidos (por oyentes en común): esos cumplen Artistas del todo; los demás, en parte, si comparten géneros con ${r.name}` : `ListenBrainz no tiene parecidos para ${r.name}: Artistas solo cuenta en parte, por géneros en común`) : "";
@@ -890,11 +902,16 @@ function refCard(r) {
     ${body}${libBtns({ name: r.name, mbid: r.id })}
     <div style="display:flex;flex-wrap:wrap;gap:8px">${listenBtns({ name: r.name, mbid: r.id })}<button class="ghost" style="height:40px;font-size:14px" data-act="netopen" data-k="${esc(r.id)}">Ver red de músicos</button></div></article>`;
 }
+// Favoritos que entraron solos por «Usar mis favoritos en Artistas» (no los escribió en esta búsqueda): van en un grupo aparte, con su explicación
+const isFavRef = (r) => r.fav && r.from.length === 1 && r.from[0] === "gusto";
 function paintRefs() {
-  const l = [...RES.refs.values()]; if (!l.length) return "";
-  return `<div class="col" style="gap:12px"><h2 style="font-size:20px">${l.length === 1 ? "Artista de referencia" : "Artistas de referencia"}</h2>
-    <p class="mut" style="margin:0;font-size:13px">${l.length === 1 ? "Es el que escribiste en los criterios: la búsqueda parte de él, así que no aparece" : "Son los que escribiste en los criterios: la búsqueda parte de ellos, así que no aparecen"} entre los resultados.</p>
-    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr))">${l.map(refCard).join("")}</div>
+  const all = [...RES.refs.values()]; if (!all.length) return "";
+  const l = all.filter((r) => !isFavRef(r)), f = all.filter(isFavRef);
+  const grid = (x) => `<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr))">${x.map(refCard).join("")}</div>`;
+  return `<div class="col" style="gap:12px">${l.length ? `<h2 style="font-size:20px">${l.length === 1 ? "Artista de referencia" : "Artistas de referencia"}</h2>
+    <p class="mut" style="margin:0;font-size:13px">${l.length === 1 ? "Es el que escribiste en los criterios: la búsqueda parte de él, así que no aparece" : "Son los que escribiste en los criterios: la búsqueda parte de ellos, así que no aparecen"} entre los resultados.</p>${grid(l)}` : ""}
+    ${f.length ? `<h2 style="font-size:20px${l.length ? ";margin-top:10px" : ""}">${f.length === 1 ? "Tu favorito, sumado a Artistas" : "Tus favoritos, sumados a Artistas"}</h2>
+    <p class="mut" style="margin:0;font-size:13px">Está${f.length === 1 ? "" : "n"} porque tenés activado «Usar mis favoritos en Artistas»: también se buscan parecidos a ${f.length === 1 ? "él" : "ellos"}, así que influye${f.length === 1 ? "" : "n"} en los resultados. <button class="lnk" data-act="ufavoff">Buscar sin mis favoritos</button></p>${grid(f)}` : ""}
     <h2 style="font-size:20px;margin-top:10px;padding-top:16px;border-top:1px solid #2A2F38">Resultados</h2></div>`;
 }
 const sigOf = () => JSON.stringify([S.criteria, S.criteria.map((k) => k === "origen" ? [S.cv.origen, S.cv.lugar] : k === "gusto" ? [S.cv.gusto, favSeeds()] : S.cv[k])]);
@@ -1170,6 +1187,44 @@ async function mbLinks(id) {
   }
   return out;
 }
+// Link directo al artista en Spotify (v0.0.15): el id sale de MusicBrainz (url-rels) o de Wikidata (P1902), lo que responda primero.
+// Si ninguno lo tiene, se abre la búsqueda y se puede pegar el link de «Compartir artista» para que la próxima vez vaya directo.
+const SP_KEY = "museeker_sp_v1", SP_RE = /open\.spotify\.com\/(?:intl-[a-z-]+\/)?artist\/([A-Za-z0-9]{22})/, MBID_RE = /^[0-9a-f-]{36}$/;
+let SPM = {}; try { SPM = JSON.parse(localStorage.getItem(SP_KEY) || "{}") || {}; } catch (e) {}
+const spKey = (x) => x.mbid || "n:" + norm(x.name);
+const spKnown = (x) => SPM[spKey(x)] || (x.mbid && SPM["n:" + norm(x.name)]) || "";
+const spSave = (x, id) => { SPM[spKey(x)] = id; SPM["n:" + norm(x.name)] = id; try { localStorage.setItem(SP_KEY, JSON.stringify(SPM)); } catch (e) {} };
+const spArtist = (id) => "https://open.spotify.com/artist/" + id;
+const spHref = (x) => { const id = spKnown(x); return id ? spArtist(id) : spUrl(x.name); };
+const firstOk = (ps, ms) => new Promise((res) => { let n = ps.length; setTimeout(() => res(""), ms);
+  ps.forEach((p) => p.then((v) => { if (v) res(v); else if (!--n) res(""); }, () => { if (!--n) res(""); })); });
+async function spIdOf(x) {
+  const k = spKnown(x); if (k) return k;
+  if (!MBID_RE.test(x.mbid || "")) return "";
+  const wd = wdFetch(`SELECT ?s WHERE { ?a wdt:P434 "${x.mbid}"; wdt:P1902 ?s } LIMIT 1`).then((d) => { const b = d.results && d.results.bindings[0]; return b && /^[A-Za-z0-9]{22}$/.test(b.s.value) ? b.s.value : ""; });
+  const id = await firstOk([mbLinks(x.mbid).then((l) => l.sp || ""), wd], 6000);
+  if (id) spSave(x, id);
+  return id;
+}
+function spFix(x, id) { document.querySelectorAll("a[data-sp]").forEach((a) => { if ((a.dataset.m && a.dataset.m === x.mbid) || norm(a.dataset.n) === norm(x.name)) a.href = spArtist(id); }); }
+function spToast(x) {
+  let el = document.getElementById("sptoast"); if (!el) { el = document.createElement("div"); el.id = "sptoast"; el.className = "sptoast"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Link de Spotify"); document.body.appendChild(el); }
+  el.dataset.n = x.name; el.dataset.m = x.mbid || "";
+  el.innerHTML = `<div style="font-size:14px">No encontré el link directo de <b>${esc(x.name)}</b>, así que abrí la búsqueda de Spotify. Si lo encontrás ahí, tocá <b>Compartir › Copiar link del artista</b> y pegalo acá: la próxima vez va directo.</div>
+    <div style="display:flex;gap:8px"><input class="cvi" id="spIn" style="flex:1 1 auto;min-width:0" autocomplete="off" placeholder="https://open.spotify.com/artist/…" aria-label="Link del artista en Spotify">
+    <button class="btn" style="height:44px" data-act="spsave">Guardar</button><button class="x" data-act="spclose" aria-label="Cerrar">${XICON}</button></div><div id="spMsg" class="mut" style="font-size:13px" role="status"></div>`;
+}
+document.addEventListener("click", async (e) => {
+  const a = e.target.closest("a[data-sp]"); if (!a) return;
+  const x = xOf(a); if (spKnown(x)) return; // ya va directo
+  e.preventDefault();
+  const w = window.open("about:blank", "_blank"); // se abre ya, con el toque, para que el navegador no la bloquee
+  if (w) { try { w.opener = null; w.document.title = "Spotify"; w.document.body.style.cssText = "background:#121212;color:#bbb;font:16px sans-serif;padding:24px"; w.document.body.textContent = "Buscando a " + x.name + " en Spotify…"; } catch (er) {} }
+  const id = await spIdOf(x).catch(() => "");
+  const url = id ? spArtist(id) : spUrl(x.name);
+  if (w) w.location.href = url; else window.open(url, "_blank", "noopener");
+  if (id) spFix(x, id); else spToast(x);
+});
 function openPlayer(x, start) {
   const tabs = S.listen === "embed" ? [...(S.platform !== "youtube" ? ["spotify"] : []), ...(S.platform !== "spotify" ? ["youtube"] : []), ...(S.deezer ? ["deezer"] : [])] : ["deezer"];
   Object.assign(PL, { x, tabs, tab: tabs.includes(start) ? start : tabs[0], d: {}, gen: PL.gen + 1 });
@@ -1193,6 +1248,7 @@ async function plLoad(tab) {
       let id = x.mbid, other = "";
       if (!id) { const a = await mbFirst(x.name); if (a) { id = a.id; if (norm(a.name) !== norm(x.name)) other = a.name; } }
       const lk = id ? await mbLinks(id) : {};
+      if (tab === "spotify" && !lk.sp) lk.sp = id ? await spIdOf({ name: x.name, mbid: id }) : spKnown(x); // también Wikidata o el link que pegó el usuario
       if (tab === "spotify" && lk.sp) Object.assign(d, { st: "ok", url: "https://open.spotify.com/embed/artist/" + lk.sp, other });
       else if (tab === "youtube" && lk.yt) Object.assign(d, { st: "ok", url: "https://www.youtube-nocookie.com/embed/videoseries?list=UU" + lk.yt, other });
       else d.st = "none";
@@ -1206,7 +1262,7 @@ function paintPlayer() {
   el.hidden = false; document.body.classList.add("plon");
   const x = PL.x, t = PL.tab, d = PL.d[t] || { st: "load" };
   const open = t === "youtube" ? `<a class="lk yt" href="${ytUrl(x.name)}" target="_blank" rel="noopener">Abrir en YouTube</a>`
-    : t === "spotify" ? `<a class="lk sp" href="${spUrl(x.name)}" target="_blank" rel="noopener">Abrir en Spotify</a>`
+    : t === "spotify" ? `<a class="lk sp" href="${esc(spHref(x))}" data-sp ${dataX(x)} target="_blank" rel="noopener">Abrir en Spotify</a>`
     : d.link ? `<a href="${esc(d.link)}" target="_blank" rel="noopener" style="font-size:13px">Abrir en Deezer</a>` : "";
   let body = "";
   if (d.st === "load") body = `<div class="netload" role="status"><span class="spin" aria-hidden="true"></span>Buscando a ${esc(x.name)} en ${t === "deezer" ? "Deezer" : "MusicBrainz"}…</div>`;
@@ -1358,7 +1414,10 @@ document.addEventListener("click", (e) => {
     case "addg": S.cv.genero = [...splitList(S.cv.genero), k].join(", "); set({}); break;
     case "resretry": runResults(true); break;
     case "rm": GO_WARN = ""; set({ criteria: S.criteria.filter((x) => x !== k) }); break;
-    case "addc": GO_WARN = ""; set({ criteria: [k, ...S.criteria] }); break; // el nuevo se apila arriba de todo
+    case "addc": GO_WARN = ""; if (k === "origen" && critEmpty("origen")) S.cv.origen = asList(S.region || "Argentina"); // la región por defecto, como punto de partida
+      set({ criteria: [k, ...S.criteria] }); break;
+    case "clear": GO_WARN = ""; PK.open = ""; PK.f = ""; S.cv = CLEAN_CV(); set({ criteria: [], screen: "search" }); break;
+    case "ufavoff": set({ useFavs: false }); runResults(true); break; // el nuevo se apila arriba de todo
     case "mode": set({ mode: k }); break;
     case "tab": set({ tab: k }); break;
     case "up": case "down": { const i = S.criteria.indexOf(k), j = i + (b.dataset.act === "up" ? -1 : 1); if (i < 0 || j < 0 || j >= S.criteria.length) break;
@@ -1376,6 +1435,10 @@ document.addEventListener("click", (e) => {
     case "play": openPlayer(xOf(b), b.dataset.v); break;
     case "pltab": PL.tab = k; if (!PL.d[k] || PL.d[k].st === "err") plLoad(k); else paintPlayer(); break;
     case "plclose": closePlayer(); break;
+    case "spclose": { const t = document.getElementById("sptoast"); if (t) t.remove(); break; }
+    case "spsave": { const t = document.getElementById("sptoast"), v = (document.getElementById("spIn") || {}).value || "", m = v.match(SP_RE), msg = document.getElementById("spMsg");
+      if (!t) break; if (!m) { if (msg) msg.textContent = "Ese link no es de un artista. Tiene que empezar con open.spotify.com/artist/ (los links cortos spotify.link no sirven: abrilo y copiá el que queda en la barra)."; break; }
+      const x = { name: t.dataset.n, mbid: t.dataset.m || undefined }; spSave(x, m[1]); spFix(x, m[1]); t.remove(); break; }
     case "usered": if (NET.a) S.cv.red = NET.a.name; set({ screen: "search", criteria: S.criteria.includes("red") ? S.criteria : ["red", ...S.criteria] }); break;
     case "netq": if (S.screen !== "artist") set({ screen: "artist" }); netSearch(k, true); break;
     case "netopen": if (S.screen !== "artist") { S.netId = k; NET.started = false; set({ screen: "artist" }); } else { NET.started = true; openArtist(k); } break;
