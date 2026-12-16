@@ -2,6 +2,7 @@
 
 > Una línea por versión, lo más nuevo arriba. El detalle de cada versión está en las Releases de GitHub.
 
+- v0.0.16 (2026-12-16) — Favoritos: ya no entran solos a la búsqueda («Usar mis favoritos en Artistas» viene apagado y se prende desde el criterio o Preferencias). En Mis artistas cada favorito tiene botones para escuchar y «Ver red de músicos», y la Red de músicos muestra «Tus favoritos» para abrirlos rápido.
 - v0.0.15 (2026-12-16) — Buscar arranca sin criterios cada vez que se carga la página; «Limpiar búsqueda» (también «Nueva búsqueda» en Resultados) y «Buscar recomendaciones» arriba de la cadena. Los favoritos que se suman solos a Artistas van aparte en Resultados, con su explicación y «Buscar sin mis favoritos». «Abrir en Spotify» va directo al artista (id de MusicBrainz o Wikidata) y, si no lo encuentra, deja pegar el link de «Compartir artista». En el celular, el campo para sumar país o idioma ya no se estira.
 - v0.0.14 (2026-12-16) — País y género en una sola consulta, a MusicBrainz y Wikidata a la vez (Wikidata incluye los subgéneros directos: rock → rock argentino). Género solo pide a MusicBrainz y Deezer en paralelo. Menos reintentos cuando MusicBrainz está ocupado. Medido sin caché: Rock + Argentina + Español, 9 s.
 - v0.0.13 (2026-12-16) — Combinado muestra los resultados apenas responde Wikidata; el país y las etiquetas de MusicBrainz se completan después, sin frenarlos, y si MusicBrainz no responde se avisa. «Listo en N s» junto a la cantidad de artistas.

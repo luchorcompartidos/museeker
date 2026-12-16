@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="v0.0.15">
+<meta name="app-version" content="v0.0.16">
 <title>Museeker</title>
 <meta name="description" content="Descubrí artistas, discos y canciones encadenando criterios.">
 <meta name="theme-color" content="#15181D">
@@ -142,9 +142,11 @@ body.plon main{padding-bottom:460px}
 "use strict";
 // ===== Estado (se guarda en este navegador) =====
 const KEY = "museeker_v1";
-const DEF = { screen: "search", criteria: [], mode: "all", tab: "todos", platform: "ambas", listen: "buttons", deezer: false, useFavs: true, hideKnown: true, region: "Argentina" };
+const DEF = { screen: "search", criteria: [], mode: "all", tab: "todos", platform: "ambas", listen: "buttons", deezer: false, useFavs: false, hideKnown: true, region: "Argentina" };
 let S = { ...DEF };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) {}
+// v0.0.16: los favoritos no entran solos a la búsqueda; se apagan una vez para todos y después decide el usuario
+if (!S.favOptIn) { S.useFavs = false; S.favOptIn = 1; }
 const SCREENS = ["search", "results", "artist", "prefs"];
 const fromHash = () => { const [h, id] = location.hash.slice(1).split("/"); if (SCREENS.includes(h)) S.screen = h; if (h === "artist" && /^[0-9a-f-]{36}$/.test(id || "")) S.netId = id; };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -365,7 +367,7 @@ function editor(k) {
   const fs = k === "gusto" ? favSeeds() : [];
   const nf = k === "gusto" ? libList("fav").length : 0;
   const fh = fs.length ? `<div class="mut" style="font-size:13px;margin-top:6px">Además se buscan parecidos a tus favoritos: ${esc(fs.join(", "))}. <button class="lnk" data-act="ufav">No usarlos</button></div>`
-    : nf ? `<div class="mut" style="font-size:13px;margin-top:6px">Tenés ${nf} ${nf === 1 ? "favorito" : "favoritos"}. <button class="lnk" data-act="ufav">Buscar también parecidos a ${nf === 1 ? "él" : `los ${Math.min(nf, FAV_MAX)} más recientes`}</button></div>` : "";
+    : nf ? `<div class="mut" style="font-size:13px;margin-top:6px">Tenés ${nf} ${nf === 1 ? "favorito" : "favoritos"}. <button class="lnk" data-act="ufav">Buscar también parecidos a ${nf === 1 ? "él" : nf <= FAV_MAX ? `tus ${nf} favoritos` : `los ${FAV_MAX} más recientes`}</button></div>` : "";
   const lh = k === "libre" ? `<div class="mut" style="font-size:13px;margin-top:6px">Se busca en varios idiomas: lo que esté relacionado en Wikidata (instrumento que toca, tema, influencia), las etiquetas de MusicBrainz y los títulos de sus canciones. Las letras completas no se pueden buscar con fuentes gratis y sin clave.</div>` : "";
   return `<input id="${id}" class="cvi" data-cv="${k}" autocomplete="off"${["gusto", "red", "genero"].includes(k) ? ' aria-autocomplete="list"' : ""} value="${esc(v[k] || "")}" placeholder="${ph}" aria-label="${CATALOG[k].label}">${chips}${fh}${lh}`;
 }
@@ -1340,6 +1342,8 @@ function paintNet() {
         <button style="height:44px;border-radius:10px;border:none;background:#4FC3B5;color:#0D1F1D;font-weight:600" data-act="usered">Usar esta red como criterio</button></aside>
     </div>`;
   } else if (!NET.loading && !NET.err) {
+    const fv = libList("fav").slice(0, 12);
+    if (fv.length) h += `<div class="col" style="gap:10px"><div class="lbl">Tus favoritos</div><div style="display:flex;flex-wrap:wrap;gap:8px">${fv.map((e) => `<button class="tab" data-act="${e.mbid ? "netopen" : "netq"}" data-k="${esc(e.mbid || e.name)}">★ ${esc(e.name)}</button>`).join("")}</div></div>`;
     h += `<div class="col" style="gap:10px"><div class="lbl">Probá con</div><div style="display:flex;flex-wrap:wrap;gap:8px">${SUGG.map((s) => `<button class="tab" data-act="netq" data-k="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>`;
   }
   h += `<p class="mut" style="margin:0;font-size:12px">Datos de <a href="https://musicbrainz.org" target="_blank" rel="noopener">MusicBrainz</a> (CC0), guardados en este dispositivo para no repetir consultas.</p>`;
@@ -1354,13 +1358,16 @@ function vArtist() {
 }
 function ensureNet() { if (NET.started) return; NET.started = true; if (S.netId) openArtist(S.netId); }
 
+// Abrir la Red de músicos de un artista guardado: por id si lo tiene, si no lo busca por nombre
+const netBtn = (e) => `<button class="ghost" style="height:40px;font-size:14px" data-act="${e.mbid ? "netopen" : "netq"}" data-k="${esc(e.mbid || e.name)}">Ver red de músicos</button>`;
 function vPrefs() {
   const pl = [["spotify", "Spotify"], ["youtube", "YouTube"], ["ambas", "Las dos"]].map(([id, l]) =>
     `<button class="opt ${S.platform === id ? "on" : ""}" role="radio" aria-checked="${S.platform === id}" data-act="plat" data-k="${id}">${l}</button>`).join("");
   const lm = [["buttons", "Botones (abre la app)"], ["embed", "Reproductor acá"]].map(([id, l]) =>
     `<button class="opt ${S.listen === id ? "on" : ""}" role="radio" aria-checked="${S.listen === id}" data-act="lmode" data-k="${id}">${l}</button>`).join("");
-  const libRow = (kind, e) => `<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #2A2E36">
+  const libRow = (kind, e) => `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:8px 0;border-bottom:1px solid #2A2E36">
       <div style="flex:1 1 auto;min-width:0;font-weight:600">${e.mbid ? `<button class="lnk" data-act="netopen" data-k="${esc(e.mbid)}">${esc(e.name)}</button>` : esc(e.name)}</div>
+      ${kind === "fav" ? `<div class="favq" style="display:flex;flex-wrap:wrap;gap:6px;order:3;flex-basis:100%">${listenBtns(e)}${netBtn(e)}</div>` : ""}
       <button class="x" style="width:36px;height:36px" data-act="librm" data-kind="${kind}" data-k="${esc(e.k)}" aria-label="Sacar a ${esc(e.name)} de ${kind === "fav" ? "favoritos" : "los que ya conozco"}">${XICON}</button></div>`;
   const libBox = (kind, title, empty) => { const l = libList(kind); return `<div class="col" style="gap:4px;flex:1 1 260px;min-width:0"><h3 style="font-size:15px;margin:0 0 4px">${title} <span class="mut" style="font-weight:400">(${l.length})</span></h3>
       ${l.length ? l.map((e) => libRow(kind, e)).join("") : `<p class="mut" style="margin:0;font-size:13px">${empty}</p>`}</div>`; };
@@ -1384,9 +1391,9 @@ function vPrefs() {
       <div><div style="font-weight:600">Ocultar lo que ya conozco</div><div class="mut" style="font-size:13px">No recomendar los artistas que marqué con «Ya lo conozco».</div></div></div>
     <div class="card" style="border-radius:16px;padding:18px;display:flex;align-items:center;gap:14px">
       <button class="sw ${S.useFavs ? "on" : ""}" role="switch" aria-checked="${S.useFavs}" aria-label="Usar mis favoritos en Artistas" data-act="ufav"><span></span></button>
-      <div><div style="font-weight:600">Usar mis favoritos en «Artistas»</div><div class="mut" style="font-size:13px">Los ${FAV_MAX} favoritos más recientes se suman a los artistas que escribís en el criterio «Artistas», para buscar parecidos.</div></div></div>
+      <div><div style="font-weight:600">Usar mis favoritos en «Artistas»</div><div class="mut" style="font-size:13px">Viene apagado: tus favoritos son tu lista personal y no cambian la búsqueda. Si lo prendés (acá o en el criterio «Artistas»), los ${FAV_MAX} más recientes se suman a los que escribís, para buscar parecidos.</div></div></div>
     <div class="card col" style="border-radius:16px;padding:18px;gap:12px"><h2 style="font-size:16px;font-family:inherit">Mis artistas</h2>
-      <p class="mut" style="margin:0;font-size:13px">Se guardan en este dispositivo. Los marcás desde los resultados o la Red de músicos.</p>
+      <p class="mut" style="margin:0;font-size:13px">Se guardan en este dispositivo. Los marcás desde los resultados o la Red de músicos. Desde tus favoritos podés escucharlos o abrir su red de músicos.</p>
       <div style="display:flex;flex-wrap:wrap;gap:20px">${libBox("fav", "★ Favoritos", "Todavía no marcaste favoritos.")}${libBox("known", "✓ Ya los conozco", "Todavía no marcaste ninguno.")}</div></div>
     <button class="btn" style="align-self:flex-start" data-act="go" data-k="search">Guardar y volver a buscar</button>
   </section>`;
