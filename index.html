@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="v0.0.9">
+<meta name="app-version" content="v0.0.10">
 <title>Museeker</title>
 <meta name="description" content="Descubrí artistas, discos y canciones encadenando criterios.">
 <meta name="theme-color" content="#15181D">
@@ -56,6 +56,10 @@ h2{margin:0;font-family:'Space Grotesk',sans-serif}
 .cover{width:56px;height:56px;flex:none;display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:24px}
 .why{font-size:13px;color:#C9CDD4;background:#15181D;border-radius:10px;padding:8px 10px}
 .why b{color:#F5B841}
+.ref{border-color:#F5B841;background:linear-gradient(180deg,#221D12,#171A1F)}
+.refrow{display:grid;grid-template-columns:120px 1fr;gap:4px 12px;font-size:14px}
+.refrow dt{color:#9AA0A8}.refrow dd{margin:0;color:#E6E8EB}
+@media (max-width:520px){.refrow{grid-template-columns:1fr}.refrow dd{margin-bottom:6px}}
 .lk{display:inline-flex;align-items:center;height:40px;padding:0 14px;border-radius:10px;font-weight:600;font-size:14px;text-decoration:none}
 .sp{background:#1ED760;color:#0B1F12}.yt{background:#FF4E45;color:#1F0B0A}
 .sp:hover{color:#0B1F12}.yt:hover{color:#1F0B0A}
@@ -684,7 +688,7 @@ async function wdSearch(text) {
 }
 // Cada constructor devuelve artistas { name, mbid?, det, why, src, pic?, st? }; st = fuerza del vínculo (0 a 1), para el % de coincidencia
 const BUILD = {
-  async gusto(v, step, note) {
+  async gusto(v, step, note, ref) {
     const out = [], typed = splitList(v.gusto).slice(0, 5), favs = (v.favs || []).filter((f) => !typed.some((t) => norm(t) === norm(f)));
     const names = [...typed, ...favs];
     if (!names.length) { note("Escribí uno o más artistas que te gusten, o marcá favoritos en los resultados."); return out; }
@@ -693,9 +697,9 @@ const BUILD = {
       step(`Artistas: buscando «${n}» en MusicBrainz…`);
       let a = null; try { a = await mbFirst(n); } catch (e) { note(`No pude buscar «${n}» en MusicBrainz (${e.message}).`); continue; }
       if (!a) { note(`No encontré «${n}» en MusicBrainz.`); continue; }
-      mbPickNote(n, a, note);
+      mbPickNote(n, a, note); ref(a, { fav: favs.includes(n) });
       step(`Artistas: parecidos a ${a.name} (ListenBrainz)…`);
-      try { const sim = await lbSimilar(a.id);
+      try { const sim = await lbSimilar(a.id); ref(a, { sim: sim.length });
         sim.forEach((s, i) => out.push({ name: s.name, mbid: s.mbid, det: s.listens ? fmtN(s.listens) + " escuchas en ListenBrainz" : s.det || "", why: "Parecido a " + a.name + (favs.includes(n) ? " (tu favorito)" : ""), src: "ListenBrainz", st: 1 - 0.5 * i / Math.max(1, sim.length) })); }
       catch (e) { note(`No pude traer los parecidos a ${a.name} (${e.message}).`); }
     }
@@ -771,12 +775,12 @@ const BUILD = {
     catch (e) { note(`MusicBrainz no respondió (${e.message}).`); }
     return out;
   },
-  async red(v, step, note) {
+  async red(v, step, note, ref) {
     const out = [], name = String(v.red || "").trim();
     if (!name) { note("Escribí un músico, una banda o un productor."); return out; }
     step(`Red: buscando «${name}» en MusicBrainz…`);
     const a0 = await mbFirst(name); if (!a0) { note(`No encontré «${name}» en MusicBrainz.`); return out; }
-    mbPickNote(name, a0, note);
+    mbPickNote(name, a0, note); ref(a0, {});
     step(`Red: bandas y proyectos de ${a0.name}…`);
     const a = await mbFetch("artist/" + a0.id + "?inc=artist-rels+release-rels+release-group-rels"), rels = a.relations || [];
     const isGroup = !!a.type && a.type !== "Person" && a.type !== "Character";
@@ -837,16 +841,81 @@ function dedupe(list) { // el mismo artista puede venir de dos fuentes: se junta
   }
   return [...new Set(m.values())].sort((a, b) => b.whys.length - a.whys.length);
 }
-const RES = { gen: 0, sig: "", sec: {}, comb: null, peek: false };
+const RES = { gen: 0, sig: "", sec: {}, comb: null, peek: false, refs: new Map() };
+// ===== Artistas de referencia: los que se escribieron en Artistas o Red. Van aparte, arriba, con sus datos, y no se cuentan como resultado =====
+function addRef(a, k, ex, g) {
+  let r = RES.refs.get(a.id);
+  if (!r) { r = { id: a.id, name: a.name, from: [], sim: null, fav: false, info: null, err: "" }; RES.refs.set(a.id, r); loadRef(r, g); }
+  if (!r.from.includes(k)) r.from.push(k);
+  if (ex.sim != null) r.sim = ex.sim; if (ex.fav) r.fav = true;
+  paintRes();
+}
+async function loadRef(r, g) {
+  const info = { type: "", where: [], years: "", dis: "", genres: [], langs: [], members: [], groups: [], isGroup: false, tagset: new Set() };
+  const addG = (x) => { const n = norm(x); if (n) info.tagset.add(n); };
+  try { const a = await mbFetch("artist/" + r.id + "?inc=artist-rels+tags+genres"), rels = a.relations || [];
+    info.type = TYPE_ES[a.type] || ""; info.isGroup = !!a.type && a.type !== "Person" && a.type !== "Character";
+    info.where = [a["begin-area"] && a["begin-area"].name, a.area && a.area.name].filter(Boolean).filter((x, i, l) => l.indexOf(x) === i);
+    info.years = years(a["life-span"] || {}); info.dis = a.disambiguation || "";
+    const gs = [...(a.genres || [])].sort((x, y) => (y.count || 0) - (x.count || 0)).map((x) => x.name);
+    const ts = [...(a.tags || [])].filter((t) => (t.count || 0) > 0).sort((x, y) => (y.count || 0) - (x.count || 0)).map((x) => x.name);
+    info.genres = [...new Set([...gs, ...ts.filter((t) => !gs.includes(t))])].slice(0, 10); [...gs, ...ts].forEach(addG);
+    if (info.isGroup) info.members = membersOf(rels); else info.groups = groupsOf(rels).filter((b) => b.type !== "is person");
+  } catch (e) { r.err = "MusicBrainz no respondió (" + e.message + ")."; }
+  if (g !== RES.gen) return;
+  try { const d = await wdFetch(`SELECT DISTINCT ?lgL ?gL ?cL WHERE { ?a wdt:P434 "${r.id}". OPTIONAL { ?a wdt:P1412 ?lg. ?lg rdfs:label ?lgL. FILTER(LANG(?lgL) = "es") }
+      OPTIONAL { ?a wdt:P136 ?g. ?g rdfs:label ?gL. FILTER(LANG(?gL) IN ("es", "en")) } OPTIONAL { ?a wdt:P27|wdt:P495 ?c. ?c rdfs:label ?cL. FILTER(LANG(?cL) = "es") } } LIMIT 300`);
+    const B = (d.results && d.results.bindings) || [], uniq = (f) => [...new Set(B.map(f).filter(Boolean))];
+    uniq((b) => b.gL && b.gL.value).forEach(addG);
+    const gEs = uniq((b) => b.gL && b.gL["xml:lang"] === "es" && b.gL.value);
+    gEs.forEach((x) => { if (!info.genres.some((y) => norm(y) === norm(x))) info.genres.push(x); });
+    info.langs = uniq((b) => b.lgL && b.lgL.value).map((x) => x[0].toUpperCase() + x.slice(1));
+    uniq((b) => b.cL && b.cL.value).forEach((c) => { if (!info.where.some((w) => norm(w) === norm(c))) info.where.push(c); });
+  } catch (e) { /* sigue sin Wikidata */ }
+  // país en castellano: «Iceland» de MusicBrainz pasa a «Islandia»
+  info.where = [...new Set(info.where.map((w) => { const n = norm(w), c = Object.entries(COUNTRIES).find(([es, [, , al]]) => norm(es) === n || (" " + (al || "") + " ").includes(" " + n + " ")); return c ? c[0] : w; }))];
+  if (g !== RES.gen) return;
+  try { const d = await mbFetch("release?query=" + q('arid:"' + r.id + '"') + "&limit=100", 14), cnt = {};
+    for (const x of d.releases || []) { const l = (x["text-representation"] || {}).language; if (l && l !== "zxx" && l !== "mul") cnt[l] = (cnt[l] || 0) + 1; }
+    Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 4).forEach(([c]) => { const n = LANGS[c] ? langName(c) : c; if (!info.langs.some((y) => norm(y) === norm(n))) info.langs.push(n + " (discos)"); });
+  } catch (e) { /* sin idiomas de discos */ }
+  if (g !== RES.gen) return;
+  r.info = info; paintRes();
+}
+const refKeys = () => { const s = new Set(); for (const r of RES.refs.values()) { s.add(r.id); s.add("n:" + norm(r.name)); } return s; };
+const isRef = (x, ks) => ks.has(x.mbid) || ks.has("n:" + norm(x.name));
+function refCard(r) {
+  const i = r.info, from = r.from.map((k) => k === "gusto" ? "Artistas" + (r.fav ? " (tu favorito)" : "") : CATALOG[k].label).join(" y ");
+  const row = (t, v) => v ? `<dt>${esc(t)}</dt><dd>${v}</dd>` : "";
+  const people = (l) => l.slice(0, 14).map((b) => `<button class="lnk" data-act="netopen" data-k="${esc(b.id)}">${esc(b.name)}</button>${b.years.length ? ` <span class="mut">(${esc(b.years.join(", "))})</span>` : ""}`).join(", ") + (l.length > 14 ? ` y ${l.length - 14} más` : "");
+  const sim = r.from.includes("gusto") ? (r.sim == null ? (i ? "No se pudieron traer de ListenBrainz" : "") : r.sim ? `ListenBrainz da ${r.sim} parecidos (por oyentes en común): esos cumplen Artistas del todo; los demás, en parte, si comparten géneros con ${r.name}` : `ListenBrainz no tiene parecidos para ${r.name}: Artistas solo cuenta en parte, por géneros en común`) : "";
+  const body = !i ? `<div class="netload" role="status"><span class="spin" aria-hidden="true"></span>Cargando los datos de ${esc(r.name)}…</div>`
+    : `<dl class="refrow">${row("Tipo", esc([i.type, i.years, i.dis].filter(Boolean).join(" · ")))}${row("Procedencia", esc(i.where.join(", ")) || '<span class="mut">Sin datos</span>')}
+      ${row("Géneros", esc(i.genres.join(", ")) || '<span class="mut">Sin datos</span>')}${row("Idioma", esc(i.langs.join(", ")) || '<span class="mut">Sin datos</span>')}
+      ${i.isGroup ? row("Integrantes", people(i.members) || '<span class="mut">Sin datos en MusicBrainz</span>') : row("Bandas y proyectos", people(i.groups) || '<span class="mut">Sin datos en MusicBrainz</span>')}
+      ${row("Parecidos", esc(sim))}</dl>${r.err ? `<p class="mut" style="margin:0;font-size:13px">${esc(r.err)}</p>` : ""}`;
+  return `<article class="card res ref">
+    <div style="display:flex;gap:12px;align-items:center"><div class="cover" aria-hidden="true" style="border-radius:50%;background:#2C2416;color:#F5B841;font-size:20px">${esc(initials(r.name))}</div>
+      <div style="min-width:0"><div class="lbl">Artista de referencia · ${esc(from)}</div><div class="disp" style="font-weight:700;font-size:20px;line-height:1.2">${esc(r.name)}</div></div></div>
+    ${body}${libBtns({ name: r.name, mbid: r.id })}
+    <div style="display:flex;flex-wrap:wrap;gap:8px">${listenBtns({ name: r.name, mbid: r.id })}<button class="ghost" style="height:40px;font-size:14px" data-act="netopen" data-k="${esc(r.id)}">Ver red de músicos</button></div></article>`;
+}
+function paintRefs() {
+  const l = [...RES.refs.values()]; if (!l.length) return "";
+  return `<div class="col" style="gap:12px"><h2 style="font-size:20px">${l.length === 1 ? "Artista de referencia" : "Artistas de referencia"}</h2>
+    <p class="mut" style="margin:0;font-size:13px">${l.length === 1 ? "Es el que escribiste en los criterios: la búsqueda parte de él, así que no aparece" : "Son los que escribiste en los criterios: la búsqueda parte de ellos, así que no aparecen"} entre los resultados.</p>
+    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr))">${l.map(refCard).join("")}</div>
+    <h2 style="font-size:20px;margin-top:10px;padding-top:16px;border-top:1px solid #2A2F38">Resultados</h2></div>`;
+}
 const sigOf = () => JSON.stringify([S.criteria, S.criteria.map((k) => k === "origen" ? [S.cv.origen, S.cv.lugar] : k === "gusto" ? [S.cv.gusto, favSeeds()] : S.cv[k])]);
 function runResults(force) {
   const sig = sigOf(); if (!force && sig === RES.sig) return;
-  const g = ++RES.gen; RES.sig = sig; RES.sec = {}; RES.comb = { step: "Esperando los criterios…", facts: null, notes: [] };
+  const g = ++RES.gen; RES.sig = sig; RES.sec = {}; RES.refs = new Map(); RES.comb = { step: "Esperando los criterios…", facts: null, notes: [] };
   const doneAll = () => { if (g === RES.gen && S.criteria.every((k) => RES.sec[k] && RES.sec[k].items)) crossFacts(g); };
   for (const k of S.criteria) {
     const sec = RES.sec[k] = { items: null, notes: [], err: "", step: "En espera…" };
     const step = (t) => { if (g === RES.gen) { sec.step = t; paintRes(); } }, note = (t) => { if (g === RES.gen) sec.notes.push(t); };
-    BUILD[k]({ ...S.cv, favs: favSeeds() }, step, note).then((l) => { if (g !== RES.gen) return; sec.items = dedupe(l); sec.step = ""; paintRes(); doneAll(); },
+    BUILD[k]({ ...S.cv, favs: favSeeds() }, step, note, (a, ex) => { if (g === RES.gen) addRef(a, k, ex, g); }).then((l) => { if (g !== RES.gen) return; sec.items = dedupe(l); sec.step = ""; paintRes(); doneAll(); },
       (e) => { if (g !== RES.gen) return; sec.items = []; sec.err = "No pude armar este criterio (" + (e && e.message || "error") + ")."; sec.step = ""; paintRes(); doneAll(); });
   }
   paintRes();
@@ -857,13 +926,14 @@ function runResults(force) {
 // Artistas, Red y Texto libre solo por pertenecer a su lista; Procedencia, Idioma y Género también con datos del artista
 // (país e idioma de Wikidata, país y etiquetas de MusicBrainz, géneros de Wikidata).
 // % de coincidencia: cada criterio pesa según su lugar en la cadena (el 1.º pesa más) y suma según la fuerza del vínculo.
-const VERIFIABLE = ["origen", "idioma", "genero"], FACTS_MAX = 300;
+const VERIFIABLE = ["origen", "idioma", "genero", "gusto"], FACTS_MAX = 300;
 const MBX = new Map(); // país y etiquetas de MusicBrainz traídos al cruzar criterios (por id)
 const keyOf = (x) => x.mbid || "n:" + norm(x.name);
 const weightOf = (i, n) => n - i; // con 3 criterios: 3, 2 y 1
 function pool() { // candidatos: unión de las listas, con los "por qué" de pertenencia de cada criterio
-  const m = new Map(), byName = new Map();
+  const m = new Map(), byName = new Map(), rk = refKeys();
   for (const k of S.criteria) for (const x of (RES.sec[k] && RES.sec[k].items) || []) {
+    if (isRef(x, rk)) continue; // los de referencia van aparte, arriba
     const nk = "n:" + norm(x.name); let o = m.get(keyOf(x)) || byName.get(nk);
     if (!o) { o = { name: x.name, mbid: x.mbid, pic: x.pic, det: x.det, cc: x.cc, c: x.c, l: x.l || 0, tags: x.tags || [], mem: {}, st: {} }; m.set(keyOf(x), o); byName.set(nk, o); }
     else { o.mbid = o.mbid || x.mbid; o.pic = o.pic || x.pic; o.det = o.det || x.det; o.cc = o.cc || x.cc; o.c = o.c || x.c; o.l = Math.max(o.l, x.l || 0); o.tags = [...new Set([...o.tags, ...(x.tags || [])])]; if (x.mbid) m.set(x.mbid, o); }
@@ -912,8 +982,18 @@ async function crossFacts(g) { // una consulta a Wikidata por cada 50 artistas: 
   if (list.length > FACTS_MAX) c.notes.push(`Se revisaron con datos los ${FACTS_MAX} candidatos más prometedores de ${list.length}.`);
   c.facts = facts; c.step = ""; paintRes();
 }
+const tagsOf = (o, f) => [...new Set([...(o.tags || []), ...((f && f.gs) || [])])];
+const gRefs = () => [...RES.refs.values()].filter((r) => r.from.includes("gusto"));
 function checkCrit(k, o, f) { // { w: "por qué" que salen de los datos del artista, st: fuerza } o null
   const v = S.cv;
+  if (k === "gusto") { // si no está entre los parecidos de ListenBrainz, cuenta en parte si comparte géneros con el de referencia
+    const tg = tagsOf(o, f); let best = null;
+    for (const r of gRefs()) { if (!r.info || !tg.length) continue;
+      const sh = tg.filter((t) => r.info.tagset.has(t)); if (!sh.length) continue;
+      const st = 0.3 + 0.2 * Math.min(1, sh.length / 3);
+      if (!best || st > best.st) best = { w: [`Comparte géneros con ${r.name}: ${sh.slice(0, 4).join(", ")}`], st }; }
+    return best;
+  }
   if (k === "origen") {
     const cs = countriesOf(v.origen); if (!cs.length) return null;
     const qs = (f && f.cs) || [], hit = cs.find((n) => qs.includes(COUNTRIES[n][1]) || o.cc === COUNTRIES[n][0] || o.c === COUNTRIES[n][1]);
@@ -955,22 +1035,35 @@ function combined() { // { items, n } con los criterios cumplidos de cada artist
     const f = o.mbid && facts.get(o.mbid), by = {}, st = {};
     S.criteria.forEach((k) => {
       let w = o.mem[k], s = o.st[k] || 0;
-      const chk = (!w || VERIFIABLE.includes(k)) ? checkCrit(k, o, f) : null;
+      const chk = (!w || (VERIFIABLE.includes(k) && k !== "gusto")) ? checkCrit(k, o, f) : null;
       if (chk) { w = [...new Set([...(w || []), ...chk.w])]; s = Math.max(s, chk.st); }
       if (w && w.length) { by[k] = w; st[k] = s || 1; }
     });
     const pct = Math.round(100 * S.criteria.reduce((sum, k, i) => sum + (st[k] || 0) * weightOf(i, n), 0) / totalW);
-    return { ...o, by, stBy: st, score: Object.keys(by).length, pct, l: Math.max(o.l || 0, (f && f.l) || 0) };
+    return { ...o, f, by, stBy: st, score: Object.keys(by).length, pct, l: Math.max(o.l || 0, (f && f.l) || 0) };
   }).filter((x) => x.score);
   items.sort((a, b) => b.pct - a.pct || b.score - a.score || b.l - a.l);
   return { items, n };
 }
 const pctBar = (p) => `<div class="pct" title="${p}% de coincidencia"><div class="pctb"><span style="width:${p}%"></span></div><b>${p}%</b></div>`;
+function missWhy(k, x) { // por qué no cumple un criterio, en palabras
+  const v = S.cv, f = x.f, tg = tagsOf(x, f), hasC = !!(x.cc || x.c || (f && f.cs.length));
+  if (k === "gusto") { const rs = gRefs(); if (!rs.length) return "no hay artistas de referencia";
+    const p = rs.map((r) => r.sim == null ? `no se pudieron traer los parecidos a ${r.name}` : r.sim ? `no está entre los ${r.sim} parecidos a ${r.name} (ListenBrainz)` : `ListenBrainz no tiene parecidos para ${r.name}`).join("; ");
+    const gen = !tg.length ? "y no hay géneros de este artista para comparar" : rs.some((r) => r.info && r.info.tagset.size) ? "ni comparte géneros con " + (rs.length === 1 ? rs[0].name : "ellos") : "y no hay géneros de referencia para comparar";
+    return p + " " + gen; }
+  if (k === "genero") return tg.length ? "no tiene ninguno de los géneros pedidos" : "no hay datos de sus géneros";
+  if (k === "origen") return String(v.lugar || "").trim() ? "no figura en MusicBrainz como de " + v.lugar : hasC ? "es de otro país" : "no hay datos de su país";
+  if (k === "idioma") return hasC || (f && f.lgs.length) ? "ni canta en el idioma ni es de un país donde se habla" : "no hay datos de su idioma ni de su país";
+  if (k === "red") return "no está en la red de " + (String(v.red || "").trim() || "ese músico");
+  if (k === "libre") return "no tiene vínculos con «" + splitList(v.libre).join(", ") + "»";
+  return "no lo cumple";
+}
 function combCard(x, n) {
   const pic = x.pic ? `<img src="${esc(x.pic)}" alt="" width="56" height="56" loading="lazy" style="width:56px;height:56px;border-radius:50%;object-fit:cover;flex:none">`
     : `<div class="cover" aria-hidden="true" style="border-radius:50%;background:#16292A;color:#F5B841;font-size:20px">${esc(initials(x.name))}</div>`;
   const whys = S.criteria.map((k) => x.by[k] ? `<div style="display:flex;gap:8px;align-items:flex-start"><span class="dot" style="background:${COLORS[k]};margin-top:5px;flex:none"></span><span><b style="color:${COLORS[k]}">${esc(CATALOG[k].label)}:</b> ${esc(x.by[k].join(" · "))}</span></div>`
-    : `<div class="mut" style="display:flex;gap:8px;align-items:flex-start"><span class="dot" style="background:#3A3F49;margin-top:5px;flex:none"></span><span>${esc(CATALOG[k].label)}: no lo cumple (o no hay datos)</span></div>`).join("");
+    : `<div class="mut" style="display:flex;gap:8px;align-items:flex-start"><span class="dot" style="background:#3A3F49;margin-top:5px;flex:none"></span><span>${esc(CATALOG[k].label)}: ${esc(missWhy(k, x))}</span></div>`).join("");
   return `<article class="card res">
     <div style="display:flex;gap:12px;align-items:center">${pic}
       <div style="min-width:0;flex:1 1 auto"><div class="lbl">Cumple ${x.score} de ${n}</div><div class="disp" style="font-weight:700;font-size:18px;line-height:1.2">${esc(x.name)}</div>${x.det ? `<div class="sub" style="font-size:13px">${esc(x.det)}</div>` : ""}</div></div>
@@ -993,7 +1086,7 @@ function paintComb() {
   if (S.mode === "all" && !full.length && items.length) { const best = Math.max(...items.map((x) => x.score)); list = items.filter((x) => x.score === best);
     extra = `<p style="margin:0">Ningún artista cumple los ${n} criterios a la vez. Estos son los que cumplen más (${best} de ${n}); probá con «Que cumpla alguno» o sacá un criterio.</p>`; }
   const cnt = `<span class="mut" style="font-size:14px;font-weight:400;font-family:Inter,sans-serif">${list.length} ${list.length === 1 ? "artista" : "artistas"}</span>`;
-  const how = n > 1 ? `<p class="mut" style="margin:0;font-size:13px">% de coincidencia: cada criterio pesa según su lugar en la cadena (${S.criteria.map((k, i) => CATALOG[k].label + " " + weightOf(i, n)).join(", ")}) y suma según qué tan fuerte es el vínculo: un parecido de los primeros de ListenBrainz suma más que uno del final, «canta en el idioma» más que «es de un país donde se habla», y en Género cuenta cuántos de los géneros pedidos tiene.</p>` : "";
+  const how = n > 1 ? `<p class="mut" style="margin:0;font-size:13px">% de coincidencia: cada criterio pesa según su lugar en la cadena (${S.criteria.map((k, i) => CATALOG[k].label + " " + weightOf(i, n)).join(", ")}) y suma según qué tan fuerte es el vínculo: un parecido de los primeros de ListenBrainz suma más que uno del final (y compartir géneros con el de referencia suma menos que ser parecido), «canta en el idioma» más que «es de un país donde se habla», y en Género cuenta cuántos de los géneros pedidos tiene.</p>` : "";
   return `<div class="col" style="gap:12px"><div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:10px">${head}${c.step ? "" : cnt}</div>
     ${c.step ? `<div class="netload" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span>${esc(c.step)}</div>` : ""}
     ${notes.map((t) => `<p class="mut" style="margin:0;font-size:13px">${esc(t)}</p>`).join("")}${knownNote(hid)}${extra}${list.length ? how : ""}
@@ -1018,10 +1111,11 @@ function paintRes() {
   const el = document.getElementById("resBody"); if (!el) return;
   const tab = S.criteria.includes(S.tab) ? S.tab : "todos";
   const stale = RES.sig && sigOf() !== RES.sig ? `<div class="banner" role="status"><span>Cambiaron tus favoritos, que se usan en Artistas.</span><button class="ghost" data-act="resretry">Actualizar resultados</button></div>` : "";
-  if (tab === "todos") { el.innerHTML = stale + (S.criteria.length ? paintComb() : '<p class="mut" style="margin:0">Sumá al menos un criterio en Buscar.</p>'); return; }
-  el.innerHTML = stale + S.criteria.filter((k) => tab === k).map((k) => {
+  const top = stale + paintRefs(), rk = refKeys();
+  if (tab === "todos") { el.innerHTML = top + (S.criteria.length ? paintComb() : '<p class="mut" style="margin:0">Sumá al menos un criterio en Buscar.</p>'); return; }
+  el.innerHTML = top + S.criteria.filter((k) => tab === k).map((k) => {
     const s = RES.sec[k]; if (!s) return "";
-    const all = s.items || [], hid = hideK() ? all.filter(isKnown).length : 0, items = hid ? all.filter((x) => !isKnown(x)) : all;
+    const all = (s.items || []).filter((x) => !isRef(x, rk)), hid = hideK() ? all.filter(isKnown).length : 0, items = hid ? all.filter((x) => !isKnown(x)) : all;
     return `<div class="col" style="gap:12px"><h2 style="font-size:20px;display:flex;align-items:center;gap:10px"><span class="dot" style="background:${COLORS[k]}"></span>${esc(CATALOG[k].label)}: ${esc(short(k))}
         ${s.items ? `<span class="mut" style="font-size:14px;font-weight:400;font-family:Inter,sans-serif">${items.length} ${items.length === 1 ? "artista" : "artistas"}</span>` : ""}</h2>
       ${s.step ? `<div class="netload" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span>${esc(s.step)}</div>` : ""}

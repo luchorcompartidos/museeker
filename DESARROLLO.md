@@ -14,7 +14,7 @@
 | URL publicada | https://luchorcompartidos.github.io/museeker/ |
 | Tipo | Web HTML instalable (PWA) |
 | Estado | Prototipo: los 6 criterios, su combinación con % de coincidencia, la Red de músicos, el reproductor y Mis artistas con datos reales |
-| Última versión (Release) | v0.0.9 — 2026-12-16 |
+| Última versión (Release) | v0.0.10 — 2026-12-16 |
 | Se conecta con | MusicBrainz, ListenBrainz, Deezer y Wikidata (APIs públicas, sin clave) |
 | Dispositivos viejos (Android 5/6) | No aplica (sin APK) |
 | Guías del repo home que aplican | ESTANDAR-VERSIONES.md; de GUIA-TECNICA.md: "Web instalable (PWA)", "Entorno de Claude para probar", "Datos públicos de referencia" |
@@ -24,7 +24,7 @@
 
 ## 3. Pendientes (en orden: el primero es la próxima tarea)
 1. **Etapa 6 — Cierre:** fila de Museeker en la pestaña «Accesos» de la planilla de Mi Panel (cuenta luchor.compartidos). — listo cuando: aparece en Mi Panel.
-2. **Prueba con datos reales (v0.0.7):** regiones e idiomas múltiples, Texto libre, % de coincidencia y reordenar criterios en la web publicada; caso Mammút (Islandia) corregido en v0.0.8: probar que aparece con Procedencia Islandia combinada con otro criterio.
+2. **Prueba con datos reales (v0.0.10):** artistas de referencia arriba (caso Mammut + Islandia + Rock: que Mammút salga arriba con sus datos y no entre los resultados, y que el «Por qué» de Artistas explique el motivo); regiones e idiomas múltiples, Texto libre, % de coincidencia y reordenar criterios en la web publicada; caso Mammút (Islandia) corregido en v0.0.8: probar que aparece con Procedencia Islandia combinada con otro criterio.
 - Más adelante: criterio libre con IA (necesita una clave del usuario detrás de Apps Script, como Job Post).
 - Más adelante: guardar Mis artistas en Firebase para tenerlos en todos los dispositivos.
 - Dudas abiertas: marca "Museeker" en el INPI (orientativo hecho; presentarla cuando quiera, no frena el desarrollo).
@@ -45,6 +45,7 @@
 - 2026-12-16 Texto libre (v0.0.7): sin IA (no hay forma de usarla sin una clave expuesta). Busca en Wikidata artistas vinculados al texto (instrumento P1303, género, tema, influencia, premio, sello, ocupación), etiquetas de MusicBrainz y títulos de canciones. Las letras completas no se pueden buscar con fuentes gratis y sin clave.
 - 2026-12-16 Artistas que faltan (v0.0.8, caso Mammút): Wikidata no tiene país de muchas bandas chicas y solo se traen los más conocidos de cada país (150 por país, por cantidad de wikis); por eso Procedencia suma siempre MusicBrainz (hasta 200 por país) y, al cruzar, se piden país y etiquetas a MusicBrainz por id (`arid:"…"` entre comillas, de a 100). La consulta por país con `P740/P17` (lugar de formación) pasaba los 30 s: queda solo `P495|P17`. `mbFirst`: coincidencia exacta sin tildes, la tilde escrita se respeta, desempate por wikis, aviso de homónimos y país entre paréntesis.
 - 2026-12-16 Cadena de criterios (v0.0.9): el criterio que se suma (desde la lista o con «Usar en Buscar» de la Red) entra arriba de todo, como el primero. Al tocar «Buscar recomendaciones» se sacan los criterios vacíos (`critEmpty`: sin texto, sin países ni provincia, sin idiomas; Artistas no cuenta como vacío si usa favoritos) y se busca sin ellos; si quedan todos vacíos, se queda en Buscar. Al cambiar Género se redibujan solo sus chips (redibujar toda la pantalla se comía el clic en «Buscar»).
+- 2026-12-16 Artistas de referencia (v0.0.10): los artistas que se eligen en Artistas (escritos o favoritos) y en Red se registran con `addRef` y van aparte, arriba de los resultados de todas las pestañas, con sus datos (`loadRef`: MusicBrainz `inc=artist-rels+tags+genres`, Wikidata idioma P1412, géneros P136 y país, e idiomas de sus discos de MusicBrainz). Se sacan de Combinado y de cada pestaña (`refKeys`/`isRef`). Artistas pasa a verificable: si el candidato no está entre los parecidos de ListenBrainz pero comparte géneros o etiquetas con el de referencia, lo cumple en parte (fuerza 0,3 a 0,5). Cada criterio no cumplido dice su motivo (`missWhy`).
 - 2026-12-16 Resultados en una sola página: sin «Ver más» ni tope de 60 por pestaña. «Gusto» se llama «Artistas» (la clave interna sigue siendo `gusto`).
 - 2026-12-16 Mis artistas (Etapa 5): «☆ Favorito» y «Ya lo conozco» en cada resultado y en la Red de músicos. «Ocultar lo que ya conozco» saca a los conocidos de Combinado y de cada pestaña (con «Mostrarlos igual»). «Usar mis favoritos en Gusto» suma los 5 favoritos más recientes a los artistas de Gusto; si cambian con los resultados abiertos, aparece «Actualizar resultados». Preferencias lista los dos grupos y deja sacar artistas.
 
