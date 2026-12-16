@@ -14,7 +14,7 @@
 | URL publicada | https://luchorcompartidos.github.io/museeker/ |
 | Tipo | Web HTML instalable (PWA) |
 | Estado | Prototipo: Red de músicos con datos reales; Buscar y Resultados con datos de ejemplo |
-| Última versión (Release) | v0.0.2 — 2026-12-16 |
+| Última versión (Release) | v0.0.3 — 2026-12-16 |
 | Se conecta con | MusicBrainz (API pública, sin clave) |
 | Dispositivos viejos (Android 5/6) | No aplica (sin APK) |
 | Guías del repo home que aplican | ESTANDAR-VERSIONES.md; de GUIA-TECNICA.md: "Web instalable (PWA)", "Entorno de Claude para probar", "Datos públicos de referencia" |

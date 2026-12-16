@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="v0.0.2">
+<meta name="app-version" content="v0.0.3">
 <title>Museeker</title>
 <meta name="description" content="Descubrí artistas, discos y canciones encadenando criterios.">
 <meta name="theme-color" content="#15181D">
@@ -252,7 +252,7 @@ function mbFetch(path, ttlDays = 30) {
 // ----- Traducción y armado de datos -----
 const ATTR = { guitar: "guitarra", "electric guitar": "guitarra eléctrica", "acoustic guitar": "guitarra acústica", "bass guitar": "bajo", bass: "bajo", "electric bass guitar": "bajo", "double bass": "contrabajo",
   drums: "batería", "drums (drum set)": "batería", "drum set": "batería", percussion: "percusión", keyboard: "teclados", keyboards: "teclados", piano: "piano", synthesizer: "sintetizador", organ: "órgano",
-  vocals: "voz", "lead vocals": "voz principal", "background vocals": "coros", saxophone: "saxo", violin: "violín", flute: "flauta", trumpet: "trompeta", harmonica: "armónica",
+  vocals: "voz", "lead vocals": "voz principal", "background vocals": "coros", saxophone: "saxo", violin: "violín", flute: "flauta", trumpet: "trompeta", harmonica: "armónica", membranophone: "percusión", "wind instruments": "vientos", vibraphone: "vibráfono", "tin whistle": "silbato irlandés", charango: "charango", "string instruments": "cuerdas", cello: "violonchelo", clarinet: "clarinete", trombone: "trombón", accordion: "acordeón", bandoneon: "bandoneón",
   founder: "fundador", original: "miembro original", additional: "adicional", guest: "invitado", co: "coproducción", executive: "ejecutivo", associate: "asociado", minor: "secundario" };
 const tr = (a) => (a || []).map((x) => ATTR[x] || x);
 const REL_GROUP = { "member of band": "Integrante", collaboration: "Colaboración", "supporting musician": "Músico de apoyo", "instrumental supporting musician": "Músico de apoyo", "vocal supporting musician": "Voz de apoyo", "is person": "Otro nombre artístico", subgroup: "Subgrupo" };
@@ -281,18 +281,21 @@ const relArtist = (r) => ({ id: r.artist.id, name: r.artist.name, kind: REL_GROU
 function groupsOf(rels) { return mergeRels(rels.filter((r) => r["target-type"] === "artist" && r.artist && REL_GROUP[r.type] && (r.direction === "forward" || r.type === "is person")).map(relArtist)); }
 function membersOf(rels) { return mergeRels(rels.filter((r) => r["target-type"] === "artist" && r.artist && r.direction === "backward" && (r.type === "member of band" || r.type === "collaboration")).map(relArtist)); }
 function prodsOf(rels) {
-  const m = new Map();
+  const m = new Map(), WITH = { instrument: 1, vocal: 1 };
   for (const r of rels) {
     const t = r.release || r.release_group, role = REL_PROD[r.type];
     if (!t || !role || r.direction === "backward") continue;
     const k = norm(t.title), date = t.date || t["first-release-date"] || "";
-    const o = m.get(k) || { title: t.title, date, roles: [] };
-    const lab = role + (r.type === "instrument" && r.attributes && r.attributes.length ? " " + tr(r.attributes).join(", ") : "");
-    if (!o.roles.includes(lab)) o.roles.push(lab);
+    const o = m.get(k) || { title: t.title, date, roles: {}, guest: false };
+    const at = (r.attributes || []).filter((a) => { if (a === "guest") { o.guest = true; return false; } return WITH[r.type] && !["additional", "minor", "solo"].includes(a); });
+    const list = o.roles[role] || (o.roles[role] = []);
+    for (const a of tr(at)) if (!list.includes(a)) list.push(a);
     if (date && (!o.date || date < o.date)) o.date = date;
     m.set(k, o);
   }
-  return [...m.values()].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+  return [...m.values()].map((o) => ({ title: o.title, date: o.date,
+    roles: Object.entries(o.roles).map(([r, a]) => a.length ? r + " " + a.join(", ") : r).concat(o.guest ? ["como invitado"] : []) }))
+    .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
 }
 function discsOf(rgs) {
   const own = rgs.filter((g) => !(g["secondary-types"] || []).length).map((g) => ({ title: g.title, date: g["first-release-date"] || "", type: g["primary-type"] === "EP" ? "EP" : "Disco" }));
