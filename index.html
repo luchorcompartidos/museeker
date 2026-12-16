@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="v0.0.8">
+<meta name="app-version" content="v0.0.9">
 <title>Museeker</title>
 <meta name="description" content="Descubrí artistas, discos y canciones encadenando criterios.">
 <meta name="theme-color" content="#15181D">
@@ -244,6 +244,12 @@ function short(k) {
   if (k === "origen") return [v.lugar, ...v.origen].filter(Boolean).join(", ") || "Cualquier lugar";
   return splitList(v[k]).join(", ") || "sin completar";
 }
+// Criterio vacío: sin datos para buscar (se saca solo al tocar «Buscar recomendaciones»)
+const critEmpty = (k) => { const v = S.cv;
+  if (k === "origen") return !asList(v.origen).length && !String(v.lugar || "").trim();
+  if (k === "idioma") return !asList(v.idioma).length;
+  if (k === "gusto") return !splitList(v.gusto).length && !favSeeds().length;
+  return !splitList(v[k]).length; };
 const spUrl = (t) => "https://open.spotify.com/search/" + q(t);
 const ytUrl = (t) => "https://www.youtube.com/results?search_query=" + q(t);
 
@@ -333,13 +339,14 @@ function picker(k) {
       <div id="pkl-${k}" class="pkl">${pkList(k)}</div>
       <p class="mut" style="margin:0;font-size:12px">${k === "origen" ? "Elegí regiones enteras (se aplican todos sus países) o países sueltos, todos los que quieras." : "Elegí familias enteras (se aplican todos sus idiomas) o idiomas sueltos, todos los que quieras."}</p></div>` : ""}</div>`;
 }
+const genChips = () => `<div id="gch" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${Object.keys(GENRES).filter((g) => !splitList(S.cv.genero).map(norm).includes(norm(g))).slice(0, 14)
+    .map((g) => `<button class="gch" data-act="addg" data-k="${esc(g)}">+ ${esc(g)}</button>`).join("")}</div>`;
 function editor(k) {
   const v = S.cv, id = "cv-" + k;
   if (k === "idioma") return picker("idioma");
   if (k === "origen") return `${picker("origen")}<input class="cvi" style="margin-top:8px" data-cv="lugar" value="${esc(v.lugar)}" placeholder="Provincia o ciudad (opcional)" aria-label="Provincia o ciudad">`;
   const ph = { gusto: "Ej.: Spinetta, Soda Stereo", genero: "Ej.: Rock progresivo, Folklore", red: "Ej.: Luis Alberto Spinetta", libre: "Ej.: bandoneón, saxo, luna" }[k];
-  const chips = k === "genero" ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${Object.keys(GENRES).filter((g) => !splitList(v.genero).map(norm).includes(norm(g))).slice(0, 14)
-    .map((g) => `<button class="gch" data-act="addg" data-k="${esc(g)}">+ ${esc(g)}</button>`).join("")}</div>` : "";
+  const chips = k === "genero" ? genChips() : "";
   const fs = k === "gusto" ? favSeeds() : [];
   const fh = fs.length ? `<div class="mut" style="font-size:13px;margin-top:6px">Además se usan tus favoritos: ${esc(fs.join(", "))}. Se cambia en Preferencias.</div>` : "";
   const lh = k === "libre" ? `<div class="mut" style="font-size:13px;margin-top:6px">Se busca en varios idiomas: lo que esté relacionado en Wikidata (instrumento que toca, tema, influencia), las etiquetas de MusicBrainz y los títulos de sus canciones. Las letras completas no se pueden buscar con fuentes gratis y sin clave.</div>` : "";
@@ -1219,11 +1226,12 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-act]"); if (!b) return;
   const k = b.dataset.k;
   switch (b.dataset.act) {
-    case "go": set({ screen: k }); if (k === "results") runResults(); break;
+    case "go": if (k === "results") { const keep = S.criteria.filter((x) => !critEmpty(x)); if (keep.length !== S.criteria.length) S.criteria = keep; if (!keep.length) { set({}); break; } }
+      set({ screen: k }); if (k === "results") runResults(); break;
     case "addg": S.cv.genero = [...splitList(S.cv.genero), k].join(", "); set({}); break;
     case "resretry": runResults(true); break;
     case "rm": set({ criteria: S.criteria.filter((x) => x !== k) }); break;
-    case "addc": set({ criteria: [...S.criteria, k] }); break;
+    case "addc": set({ criteria: [k, ...S.criteria] }); break; // el nuevo se apila arriba de todo
     case "mode": set({ mode: k }); break;
     case "tab": set({ tab: k }); break;
     case "up": case "down": { const i = S.criteria.indexOf(k), j = i + (b.dataset.act === "up" ? -1 : 1); if (i < 0 || j < 0 || j >= S.criteria.length) break;
@@ -1241,7 +1249,7 @@ document.addEventListener("click", (e) => {
     case "play": openPlayer(xOf(b), b.dataset.v); break;
     case "pltab": PL.tab = k; if (!PL.d[k] || PL.d[k].st === "err") plLoad(k); else paintPlayer(); break;
     case "plclose": closePlayer(); break;
-    case "usered": if (NET.a) S.cv.red = NET.a.name; set({ screen: "search", criteria: S.criteria.includes("red") ? S.criteria : [...S.criteria, "red"] }); break;
+    case "usered": if (NET.a) S.cv.red = NET.a.name; set({ screen: "search", criteria: S.criteria.includes("red") ? S.criteria : ["red", ...S.criteria] }); break;
     case "netq": if (S.screen !== "artist") set({ screen: "artist" }); netSearch(k, true); break;
     case "netopen": if (S.screen !== "artist") { S.netId = k; NET.started = false; set({ screen: "artist" }); } else { NET.started = true; openArtist(k); } break;
     case "netretry": if (NET.retry) NET.retry(); break;
@@ -1276,7 +1284,7 @@ const endDrag = () => {
 };
 document.addEventListener("pointerup", endDrag); document.addEventListener("pointercancel", () => { DRAG.over = ""; endDrag(); });
 // Los valores de cada criterio se guardan al escribir, sin volver a pintar (así no se pierde el foco)
-const onCv = (e) => { const k = e.target.dataset && e.target.dataset.cv; if (!k) return; S.cv[k] = e.target.value; save(); if (k === "genero" && e.type === "change") set({}); };
+const onCv = (e) => { const k = e.target.dataset && e.target.dataset.cv; if (!k) return; S.cv[k] = e.target.value; save(); if (k === "genero" && e.type === "change") { const c = document.getElementById("gch"); if (c) c.outerHTML = genChips(); } }; // solo los chips: redibujar todo se comía el clic en «Buscar»
 document.addEventListener("input", onCv); document.addEventListener("change", onCv);
 window.addEventListener("hashchange", () => { const old = S.netId; fromHash(); if (S.netId !== old && NET.started) openArtist(S.netId); render(); });
 render();
