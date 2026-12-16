@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="v0.0.6">
+<meta name="app-version" content="v0.0.7">
 <title>Museeker</title>
 <meta name="description" content="Descubrí artistas, discos y canciones encadenando criterios.">
 <meta name="theme-color" content="#15181D">
@@ -91,8 +91,25 @@ button.lk{border:none;font-family:inherit}
 body.plon main{padding-bottom:460px}
 .trk{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 0;border-bottom:1px solid #2A2E36}
 .trk audio{height:36px;flex:1 1 240px;min-width:0}
+.chip.sel{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 10px}
+.chx{width:26px;height:26px;border-radius:50%;border:none;background:transparent;color:#A3A8B3;font-size:17px;line-height:1}
+.chx:hover{color:#F2F2EE;background:#2A2E36}
+.pk .cvi{flex:none}
+.pk{border:1px solid #2A2E36;border-radius:12px;background:#15181D;padding:10px;display:flex;flex-direction:column;gap:8px}
+.pkl{max-height:320px;overflow:auto;display:flex;flex-direction:column;gap:10px;padding-right:4px}
+.pki{display:flex;flex-wrap:wrap;gap:2px 14px;padding-left:24px}
+.pko{display:inline-flex;align-items:center;gap:6px;min-height:32px;font-size:14px;cursor:pointer}
+.pko input{width:18px;height:18px;accent-color:#F5B841;flex:none}
+.pko.cov{color:#A3A8B3}.pkh{font-size:14px}
+.hdl{width:30px;height:44px;flex:none;border:none;background:transparent;color:#6B7280;font-size:20px;cursor:grab;touch-action:none;border-radius:8px;margin-left:-6px}
+.hdl:hover{color:#F5B841}.critw.dragging{opacity:.55}.critw.dragging .hdl{cursor:grabbing}
+.critw.drop-b .crit{box-shadow:0 -3px 0 #F5B841}.critw.drop-a .crit{box-shadow:0 3px 0 #F5B841}
+.mv{display:flex;flex-direction:column;gap:4px}.x.sm{width:36px;height:20px;font-size:13px;border-radius:6px}.x:disabled{opacity:.3;cursor:default}
+.pct{display:flex;align-items:center;gap:10px}.pct b{font-size:14px;color:#F5B841;min-width:40px;text-align:right}
+.pctb{flex:1 1 auto;height:8px;border-radius:999px;background:#2A2E36;overflow:hidden}.pctb span{display:block;height:100%;background:linear-gradient(90deg,#4FC3B5,#F5B841)}
 .banner{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;border:1px solid #F5B841;background:#2C2416}
 @media (max-width:560px){.player .wrap{padding:10px 16px 14px}body.plon main{padding-bottom:420px}}
+@media (max-width:560px){.pki{padding-left:8px}.crit{gap:8px;padding:12px 10px;flex-wrap:wrap}.crit .cbody{order:9;flex-basis:100%}.crit .mv{flex-direction:row;margin-left:auto}.crit .x.sm{width:44px;height:44px;font-size:16px;border-radius:10px}}
 @media (max-width:560px){header{position:static}nav{flex-wrap:nowrap;overflow-x:auto;width:100%}.nav{flex:none}main{padding:20px 16px 48px}header .wrap{padding:10px 16px}h1{font-size:30px!important}}
 </style>
 </head>
@@ -134,47 +151,63 @@ function set(p) {
 // ===== Criterios: catálogo y valores elegidos =====
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const q = encodeURIComponent;
-const COLORS = { gusto: "#F5B841", genero: "#E58BB0", idioma: "#8FA8F5", origen: "#4FC3B5", red: "#C79BF2" };
+const COLORS = { gusto: "#F5B841", genero: "#E58BB0", idioma: "#8FA8F5", origen: "#4FC3B5", red: "#C79BF2", libre: "#9CD36B" };
 const CATALOG = {
-  gusto: { label: "Gusto", hint: "Artistas que te gustan" },
+  gusto: { label: "Artistas", hint: "Artistas que te gustan" },
   genero: { label: "Género", hint: "Uno o varios géneros" },
-  idioma: { label: "Idioma", hint: "Idioma de las letras" },
-  origen: { label: "Procedencia", hint: "País, región, provincia o ciudad" },
+  idioma: { label: "Idioma", hint: "Uno o varios idiomas, o una familia entera" },
+  origen: { label: "Procedencia", hint: "Países o regiones enteras, y provincia o ciudad" },
   red: { label: "Red de músicos", hint: "Bandas y proyectos de un músico o productor" },
+  libre: { label: "Texto libre", hint: "Un instrumento, un tema o una palabra" },
 };
-// Idiomas: código ISO 639-3 (MusicBrainz) → [nombre, ítem de Wikidata]
-// (el segundo valor puede traer varios ítems separados por espacio)
-const LANGS = { spa: ["Castellano", "Q1321"], eng: ["Inglés", "Q1860"], por: ["Portugués", "Q5146"], fra: ["Francés", "Q150"], ita: ["Italiano", "Q652"],
-  swe: ["Sueco", "Q9027"], nor: ["Noruego", "Q9043"], dan: ["Danés", "Q9035"], fin: ["Finlandés", "Q1412"], isl: ["Islandés", "Q294"], fao: ["Feroés", "Q25258"],
-  swa: ["Suajili", "Q7838"], yor: ["Yoruba", "Q34311"], zul: ["Zulú", "Q10179"], xho: ["Xhosa", "Q13218"], amh: ["Amhárico", "Q28244"], hau: ["Hausa", "Q56475"], ibo: ["Igbo", "Q33578"], wol: ["Wolof", "Q34257"], lin: ["Lingala", "Q36217"], afr: ["Afrikáans", "Q14196"],
-  hbs: ["Serbocroata (ex-Yugoslavia)", "Q9301 Q9299 Q6654 Q9303"], srp: ["Serbio", "Q9299"], hrv: ["Croata", "Q6654"], bos: ["Bosnio", "Q9303"], slv: ["Esloveno", "Q9063"], mkd: ["Macedonio", "Q9296"],
-  bul: ["Búlgaro", "Q7918"], ron: ["Rumano", "Q7913"], hun: ["Húngaro", "Q9067"], ces: ["Checo", "Q9056"], slk: ["Eslovaco", "Q9058"], pol: ["Polaco", "Q809"], ukr: ["Ucraniano", "Q8798"], rus: ["Ruso", "Q7737"],
-  jpn: ["Japonés", "Q5287"], kor: ["Coreano", "Q9176"], zho: ["Chino mandarín", "Q9192 Q7850"], yue: ["Cantonés", "Q9186"], hin: ["Hindi", "Q1568"], tha: ["Tailandés", "Q9217"], vie: ["Vietnamita", "Q9199"], ind: ["Indonesio", "Q9240"],
-  tur: ["Turco", "Q256"], fas: ["Persa", "Q9168"], heb: ["Hebreo", "Q9288"], ara: ["Árabe", "Q13955"] };
-const LANG_GROUPS = [["Más comunes", "spa eng por fra ita"], ["Nórdicos", "swe nor dan fin isl fao"], ["Africanos", "swa yor zul xho amh hau ibo wol lin afr"],
-  ["Balcanes y Europa del Este", "hbs srp hrv bos slv mkd bul ron hun ces slk pol ukr rus"], ["Orientales y árabe", "jpn kor zho yue hin tha vie ind tur fas heb ara"]];
+// Idiomas: código ISO 639-3 (MusicBrainz) → [nombre, ítem de Wikidata, otros nombres para buscarlo]
+// Se busca siempre por código (ISO y Wikidata), no por nombre: «Español», «Castellano» y «Spanish» son el mismo idioma.
+const LANGS = { spa: ["Español", "Q1321", "castellano spanish espanol es"], eng: ["Inglés", "Q1860", "english en"], por: ["Portugués", "Q5146", "portuguese portugues brasileño pt"], fra: ["Francés", "Q150", "french francais fr"], ita: ["Italiano", "Q652", "italian it"],
+  deu: ["Alemán", "Q188", "german deutsch aleman de"], nld: ["Neerlandés", "Q7411", "dutch holandes nederlands flamenco nl"],
+  swe: ["Sueco", "Q9027", "swedish svenska"], nor: ["Noruego", "Q9043", "norwegian norsk"], dan: ["Danés", "Q9035", "danish dansk"], fin: ["Finlandés", "Q1412", "finnish suomi"], isl: ["Islandés", "Q294", "icelandic"], fao: ["Feroés", "Q25258", "faroese"],
+  swa: ["Suajili", "Q7838", "swahili kiswahili"], yor: ["Yoruba", "Q34311", "yoruba"], zul: ["Zulú", "Q10179", "zulu"], xho: ["Xhosa", "Q13218", "xhosa"], amh: ["Amhárico", "Q28244", "amharic"], hau: ["Hausa", "Q56475", "hausa"], ibo: ["Igbo", "Q33578", "igbo"], wol: ["Wolof", "Q34257", "wolof"], lin: ["Lingala", "Q36217", "lingala"], afr: ["Afrikáans", "Q14196", "afrikaans"],
+  hbs: ["Serbocroata (ex-Yugoslavia)", "Q9301 Q9299 Q6654 Q9303", "serbo-croatian yugoslavo"], srp: ["Serbio", "Q9299", "serbian srpski"], hrv: ["Croata", "Q6654", "croatian hrvatski"], bos: ["Bosnio", "Q9303", "bosnian"], slv: ["Esloveno", "Q9063", "slovenian slovene"], mkd: ["Macedonio", "Q9296", "macedonian"],
+  bul: ["Búlgaro", "Q7918", "bulgarian"], ron: ["Rumano", "Q7913", "romanian moldavo"], hun: ["Húngaro", "Q9067", "hungarian magyar"], ces: ["Checo", "Q9056", "czech"], slk: ["Eslovaco", "Q9058", "slovak"], pol: ["Polaco", "Q809", "polish polski"], ukr: ["Ucraniano", "Q8798", "ukrainian"], rus: ["Ruso", "Q7737", "russian"],
+  jpn: ["Japonés", "Q5287", "japanese nihongo"], kor: ["Coreano", "Q9176", "korean k-pop"], zho: ["Chino mandarín", "Q9192 Q7850", "chinese mandarin"], yue: ["Cantonés", "Q9186", "cantonese"], hin: ["Hindi", "Q1568", "hindi"], tha: ["Tailandés", "Q9217", "thai"], vie: ["Vietnamita", "Q9199", "vietnamese"], ind: ["Indonesio", "Q9240", "indonesian bahasa"],
+  tur: ["Turco", "Q256", "turkish"], fas: ["Persa", "Q9168", "persian farsi"], heb: ["Hebreo", "Q9288", "hebrew"], ara: ["Árabe", "Q13955", "arabic"] };
+// Familias de idiomas: se puede elegir la familia entera (se aplican todos sus idiomas) o idiomas sueltos
+const LANG_GROUPS = [["Romances", "spa por fra ita ron"], ["Inglés y germánicos", "eng deu nld afr"], ["Nórdicos", "swe nor dan isl fao fin"],
+  ["Eslavos y de los Balcanes", "hbs srp hrv bos slv mkd bul ces slk pol ukr rus"], ["Otros de Europa", "hun"], ["Africanos", "swa yor zul xho amh hau ibo wol lin"],
+  ["Asia oriental", "jpn kor zho yue"], ["Sur y sudeste de Asia", "hin tha vie ind"], ["Medio Oriente", "tur fas heb ara"]].map(([n, cs]) => [n, cs.split(" ")]);
 // Países donde se habla cada idioma (ítems de Wikidata), para no traer gente que solo "habla" el idioma
 const LANG_C = { spa: "Q414 Q96 Q29 Q739 Q298 Q77 Q241 Q419 Q733 Q750 Q717 Q736 Q774 Q800 Q1183 Q786 Q783 Q792 Q811 Q804", eng: "Q30 Q145 Q16 Q408 Q27 Q664", por: "Q155 Q45", fra: "Q142 Q31", ita: "Q38",
+  deu: "Q183 Q40 Q39", nld: "Q55 Q31",
   swe: "Q34 Q33", nor: "Q20", dan: "Q35", fin: "Q33", isl: "Q189", fao: "Q4628 Q35",
   swa: "Q114 Q924 Q1036 Q974", yor: "Q1033 Q962", zul: "Q258", xho: "Q258", amh: "Q115", hau: "Q1033 Q1032 Q117", ibo: "Q1033", wol: "Q1041 Q1005", lin: "Q974 Q971", afr: "Q258 Q1030",
   hbs: "Q83286 Q403 Q224 Q225 Q236", srp: "Q403 Q83286 Q236 Q225", hrv: "Q224 Q83286 Q225", bos: "Q225 Q83286", slv: "Q215 Q83286", mkd: "Q221 Q83286",
   bul: "Q219", ron: "Q218 Q217", hun: "Q28", ces: "Q213 Q33946", slk: "Q214 Q33946", pol: "Q36", ukr: "Q212", rus: "Q159 Q15180 Q184",
   jpn: "Q17", kor: "Q884 Q423", zho: "Q148 Q865 Q334", yue: "Q8646 Q148", hin: "Q668", tha: "Q869", vie: "Q881", ind: "Q252",
   tur: "Q43", fas: "Q794 Q889", heb: "Q801", ara: "Q79 Q822 Q1028 Q262 Q858 Q851 Q796 Q810 Q948" };
-// Países: nombre → [código ISO (MusicBrainz), ítem de Wikidata]
-const COUNTRIES = { Argentina: ["AR", "Q414"], Uruguay: ["UY", "Q77"], Chile: ["CL", "Q298"], Paraguay: ["PY", "Q733"], Bolivia: ["BO", "Q750"], Brasil: ["BR", "Q155"], "Perú": ["PE", "Q419"], Colombia: ["CO", "Q739"], Venezuela: ["VE", "Q717"], Ecuador: ["EC", "Q736"], "México": ["MX", "Q96"], Cuba: ["CU", "Q241"], "España": ["ES", "Q29"], "Estados Unidos": ["US", "Q30"], "Reino Unido": ["GB", "Q145"],
-  Suecia: ["SE", "Q34"], Noruega: ["NO", "Q20"], Dinamarca: ["DK", "Q35"], Finlandia: ["FI", "Q33"], Islandia: ["IS", "Q189"], "Islas Feroe": ["FO", "Q4628"],
-  Polonia: ["PL", "Q36"], "Chequia": ["CZ", "Q213"], Eslovaquia: ["SK", "Q214"], "Hungría": ["HU", "Q28"], Rumania: ["RO", "Q218"], Moldavia: ["MD", "Q217"], Bulgaria: ["BG", "Q219"],
-  Ucrania: ["UA", "Q212"], Rusia: ["RU", "Q159"], Bielorrusia: ["BY", "Q184"], Estonia: ["EE", "Q191"], Letonia: ["LV", "Q211"], Lituania: ["LT", "Q37"],
-  Serbia: ["RS", "Q403"], Croacia: ["HR", "Q224"], "Bosnia y Herzegovina": ["BA", "Q225"], Eslovenia: ["SI", "Q215"], "Macedonia del Norte": ["MK", "Q221"], Montenegro: ["ME", "Q236"],
-  "Yugoslavia (1945-1992)": ["YU", "Q83286"], Albania: ["AL", "Q222"], Grecia: ["GR", "Q41"],
-  "Sudáfrica": ["ZA", "Q258"], Nigeria: ["NG", "Q1033"], Ghana: ["GH", "Q117"], Senegal: ["SN", "Q1041"], "Malí": ["ML", "Q912"], "Costa de Marfil": ["CI", "Q1008"], "Camerún": ["CM", "Q1009"],
-  "RD del Congo": ["CD", "Q974"], Kenia: ["KE", "Q114"], Tanzania: ["TZ", "Q924"], "Etiopía": ["ET", "Q115"], Angola: ["AO", "Q916"], Mozambique: ["MZ", "Q1029"], "Cabo Verde": ["CV", "Q1011"], Zimbabue: ["ZW", "Q954"],
-  Egipto: ["EG", "Q79"], Marruecos: ["MA", "Q1028"], Argelia: ["DZ", "Q262"], "Túnez": ["TN", "Q948"],
-  "Líbano": ["LB", "Q822"], Israel: ["IL", "Q801"], "Turquía": ["TR", "Q43"], "Irán": ["IR", "Q794"], Siria: ["SY", "Q858"], Irak: ["IQ", "Q796"], "Arabia Saudita": ["SA", "Q851"],
-  "Japón": ["JP", "Q17"], "Corea del Sur": ["KR", "Q884"], China: ["CN", "Q148"], "Taiwán": ["TW", "Q865"], "Hong Kong": ["HK", "Q8646"], Mongolia: ["MN", "Q711"],
-  India: ["IN", "Q668"], "Pakistán": ["PK", "Q843"], Tailandia: ["TH", "Q869"], Vietnam: ["VN", "Q881"], Indonesia: ["ID", "Q252"], Filipinas: ["PH", "Q928"] };
-const LATAM = ["Argentina", "Uruguay", "Chile", "Paraguay", "Bolivia", "Brasil", "Perú", "Colombia", "Venezuela", "Ecuador", "México", "Cuba"];
+// Países: nombre → [código ISO (MusicBrainz), ítem de Wikidata, otros nombres para buscarlo]
+// Igual que los idiomas, se busca por código: el nombre solo sirve para mostrarlo y para el buscador del selector.
+const COUNTRIES = { Argentina: ["AR", "Q414"], Uruguay: ["UY", "Q77"], Chile: ["CL", "Q298"], Paraguay: ["PY", "Q733"], Bolivia: ["BO", "Q750"], Brasil: ["BR", "Q155", "brazil"], "Perú": ["PE", "Q419", "peru"], Colombia: ["CO", "Q739"], Venezuela: ["VE", "Q717"], Ecuador: ["EC", "Q736"],
+  "México": ["MX", "Q96", "mexico"], Cuba: ["CU", "Q241"], Guatemala: ["GT", "Q774"], Honduras: ["HN", "Q783"], "El Salvador": ["SV", "Q792"], Nicaragua: ["NI", "Q811"], "Costa Rica": ["CR", "Q800"], "Panamá": ["PA", "Q804", "panama"],
+  "Puerto Rico": ["PR", "Q1183"], "República Dominicana": ["DO", "Q786", "dominican republic"], Jamaica: ["JM", "Q766"],
+  "Estados Unidos": ["US", "Q30", "eeuu ee.uu. usa united states america norteamerica"], "Canadá": ["CA", "Q16", "canada"],
+  "España": ["ES", "Q29", "spain espana"], Portugal: ["PT", "Q45"], Francia: ["FR", "Q142", "france"], Italia: ["IT", "Q38", "italy"], "Reino Unido": ["GB", "Q145", "uk united kingdom inglaterra england gran bretaña britain escocia gales"], Irlanda: ["IE", "Q27", "ireland eire"],
+  Alemania: ["DE", "Q183", "germany deutschland"], Austria: ["AT", "Q40"], Suiza: ["CH", "Q39", "switzerland"], "Bélgica": ["BE", "Q31", "belgium"], "Países Bajos": ["NL", "Q55", "holanda netherlands holland"],
+  Suecia: ["SE", "Q34", "sweden"], Noruega: ["NO", "Q20", "norway"], Dinamarca: ["DK", "Q35", "denmark"], Finlandia: ["FI", "Q33", "finland"], Islandia: ["IS", "Q189", "iceland"], "Islas Feroe": ["FO", "Q4628", "faroe"],
+  Polonia: ["PL", "Q36", "poland"], "Chequia": ["CZ", "Q213", "republica checa czechia czech"], Eslovaquia: ["SK", "Q214", "slovakia"], "Hungría": ["HU", "Q28", "hungary"], Rumania: ["RO", "Q218", "romania rumania"], Moldavia: ["MD", "Q217", "moldova"], Bulgaria: ["BG", "Q219"],
+  Ucrania: ["UA", "Q212", "ukraine"], Rusia: ["RU", "Q159", "russia"], Bielorrusia: ["BY", "Q184", "belarus"], Estonia: ["EE", "Q191"], Letonia: ["LV", "Q211", "latvia"], Lituania: ["LT", "Q37", "lithuania"],
+  Serbia: ["RS", "Q403"], Croacia: ["HR", "Q224", "croatia"], "Bosnia y Herzegovina": ["BA", "Q225", "bosnia"], Eslovenia: ["SI", "Q215", "slovenia"], "Macedonia del Norte": ["MK", "Q221", "north macedonia"], Montenegro: ["ME", "Q236"],
+  "Yugoslavia (1945-1992)": ["YU", "Q83286", "yugoslavia"], Albania: ["AL", "Q222"], Grecia: ["GR", "Q41", "greece"],
+  "Sudáfrica": ["ZA", "Q258", "south africa"], Nigeria: ["NG", "Q1033"], Ghana: ["GH", "Q117"], Senegal: ["SN", "Q1041"], "Malí": ["ML", "Q912", "mali"], "Costa de Marfil": ["CI", "Q1008", "ivory coast cote d'ivoire"], "Camerún": ["CM", "Q1009", "cameroon"],
+  "RD del Congo": ["CD", "Q974", "congo"], Kenia: ["KE", "Q114", "kenya"], Tanzania: ["TZ", "Q924"], "Etiopía": ["ET", "Q115", "ethiopia"], Angola: ["AO", "Q916"], Mozambique: ["MZ", "Q1029"], "Cabo Verde": ["CV", "Q1011", "cape verde"], Zimbabue: ["ZW", "Q954", "zimbabwe"],
+  Egipto: ["EG", "Q79", "egypt"], Marruecos: ["MA", "Q1028", "morocco"], Argelia: ["DZ", "Q262", "algeria"], "Túnez": ["TN", "Q948", "tunisia"],
+  "Líbano": ["LB", "Q822", "lebanon"], Israel: ["IL", "Q801"], "Turquía": ["TR", "Q43", "turkey turkiye"], "Irán": ["IR", "Q794", "iran persia"], Siria: ["SY", "Q858", "syria"], Irak: ["IQ", "Q796", "iraq"], "Arabia Saudita": ["SA", "Q851", "saudi arabia"],
+  "Japón": ["JP", "Q17", "japan"], "Corea del Sur": ["KR", "Q884", "south korea corea"], China: ["CN", "Q148"], "Taiwán": ["TW", "Q865", "taiwan"], "Hong Kong": ["HK", "Q8646"], Mongolia: ["MN", "Q711"],
+  India: ["IN", "Q668"], "Pakistán": ["PK", "Q843", "pakistan"], Tailandia: ["TH", "Q869", "thailand"], Vietnam: ["VN", "Q881"], Indonesia: ["ID", "Q252"], Filipinas: ["PH", "Q928", "philippines"],
+  Australia: ["AU", "Q408"], "Nueva Zelanda": ["NZ", "Q664", "new zealand"] };
+// Regiones del selector: cada una se puede elegir entera (se aplican todos sus países) o país por país
+const SUDAM = ["Argentina", "Uruguay", "Chile", "Paraguay", "Bolivia", "Brasil", "Perú", "Colombia", "Venezuela", "Ecuador"];
+const CENTRO = ["Cuba", "Guatemala", "Honduras", "El Salvador", "Nicaragua", "Costa Rica", "Panamá", "Puerto Rico", "República Dominicana", "Jamaica"];
+const NORTEAM = ["Estados Unidos", "Canadá", "México"];
+const EUR_O = ["España", "Portugal", "Francia", "Italia", "Reino Unido", "Irlanda", "Alemania", "Austria", "Suiza", "Bélgica", "Países Bajos"];
 const NORDIC = ["Suecia", "Noruega", "Dinamarca", "Finlandia", "Islandia", "Islas Feroe"];
 const EAST = ["Polonia", "Chequia", "Eslovaquia", "Hungría", "Rumania", "Moldavia", "Bulgaria", "Ucrania", "Rusia", "Bielorrusia", "Estonia", "Letonia", "Lituania"];
 const BALK = ["Serbia", "Croacia", "Bosnia y Herzegovina", "Eslovenia", "Macedonia del Norte", "Montenegro", "Yugoslavia (1945-1992)", "Albania", "Grecia"];
@@ -182,23 +215,33 @@ const AFR_N = ["Egipto", "Marruecos", "Argelia", "Túnez"];
 const AFR_S = ["Sudáfrica", "Nigeria", "Ghana", "Senegal", "Malí", "Costa de Marfil", "Camerún", "RD del Congo", "Kenia", "Tanzania", "Etiopía", "Angola", "Mozambique", "Cabo Verde", "Zimbabue"];
 const MIDE = ["Líbano", "Israel", "Turquía", "Irán", "Siria", "Irak", "Arabia Saudita"];
 const ASIA_E = ["Japón", "Corea del Sur", "China", "Taiwán", "Hong Kong", "Mongolia"], ASIA_S = ["India", "Pakistán", "Tailandia", "Vietnam", "Indonesia", "Filipinas"];
-const REGIONS = { "Cono Sur": ["Argentina", "Uruguay", "Chile", "Paraguay"], "Latinoamérica": LATAM, "Países nórdicos": NORDIC, "Escandinavia": ["Suecia", "Noruega", "Dinamarca"],
-  "Europa del Este": EAST, "Balcanes y ex-Yugoslavia": BALK, "África": [...AFR_S, ...AFR_N], "África subsahariana": AFR_S, "Norte de África": AFR_N,
-  "Medio Oriente": MIDE, "Mundo árabe": ["Egipto", "Marruecos", "Argelia", "Túnez", "Líbano", "Siria", "Irak", "Arabia Saudita"], "Asia oriental": ASIA_E, "Sur y sudeste de Asia": ASIA_S, "Asia": [...ASIA_E, ...ASIA_S] };
-const COUNTRY_GROUPS = [["Latinoamérica", LATAM], ["Europa occidental y Norteamérica", ["España", "Estados Unidos", "Reino Unido"]], ["Países nórdicos", NORDIC], ["Europa del Este", EAST],
-  ["Balcanes y ex-Yugoslavia", BALK], ["África", [...AFR_S, ...AFR_N]], ["Medio Oriente", MIDE], ["Asia", [...ASIA_E, ...ASIA_S]]];
-const countriesOf = (v) => REGIONS[v] || (COUNTRIES[v] ? [v] : []);
-// Géneros: nombre en castellano → [tag de MusicBrainz, id de género de Deezer (o 0)]
-const GENRES = { "Rock": ["rock", 152], "Rock nacional": ["rock nacional", 152], "Rock progresivo": ["progressive rock", 0], "Rock alternativo": ["alternative rock", 85], "Pop": ["pop", 132], "Pop rock": ["pop rock", 132],
-  "Indie": ["indie", 85], "Punk": ["punk", 0], "Metal": ["heavy metal", 464], "Blues": ["blues", 153], "Jazz": ["jazz", 129], "Folklore": ["folklore", 466], "Tango": ["tango", 0], "Cumbia": ["cumbia", 197],
-  "Reggae": ["reggae", 144], "Ska": ["ska", 0], "Hip hop": ["hip hop", 116], "Trap": ["trap", 116], "Electrónica": ["electronic", 106], "Funk": ["funk", 169], "Psicodelia": ["psychedelic rock", 0], "Clásica": ["classical", 98] };
-const DEF_CV = { gusto: "Luis Alberto Spinetta, Soda Stereo", genero: "Rock progresivo, Rock alternativo", idioma: "spa", origen: "Argentina", lugar: "", red: "Luis Alberto Spinetta" };
-S.cv = { ...DEF_CV, origen: S.region && S.region !== "Cualquier lugar" ? S.region : DEF_CV.origen, ...(S.redName ? { red: S.redName } : {}), ...(S.cv || {}) };
+const OCEAN = ["Australia", "Nueva Zelanda"];
+const COUNTRY_GROUPS = [["Sudamérica", SUDAM], ["Norteamérica", NORTEAM], ["Centroamérica y Caribe", CENTRO], ["Europa occidental", EUR_O], ["Países nórdicos", NORDIC], ["Europa del Este", EAST],
+  ["Balcanes y ex-Yugoslavia", BALK], ["África subsahariana", AFR_S], ["Norte de África", AFR_N], ["Medio Oriente", MIDE], ["Asia oriental", ASIA_E], ["Sur y sudeste de Asia", ASIA_S], ["Oceanía", OCEAN]];
+// Regiones que cruzan las de arriba (también se eligen enteras)
+const WIDE_REGIONS = { "Cono Sur": ["Argentina", "Uruguay", "Chile", "Paraguay"], "Latinoamérica": [...SUDAM, "México", ...CENTRO.filter((c) => c !== "Jamaica")], "Escandinavia": ["Suecia", "Noruega", "Dinamarca"],
+  "Europa": [...EUR_O, ...NORDIC, ...EAST, ...BALK], "África": [...AFR_S, ...AFR_N], "Mundo árabe": ["Egipto", "Marruecos", "Argelia", "Túnez", "Líbano", "Siria", "Irak", "Arabia Saudita"], "Asia": [...ASIA_E, ...ASIA_S] };
+const REGIONS = { ...Object.fromEntries(COUNTRY_GROUPS), ...WIDE_REGIONS };
+const REGION_AL = { "Norteamérica": "north america america del norte", "Europa occidental": "western europe", "Países nórdicos": "nordic", "Europa del Este": "eastern europe", "Latinoamérica": "latin america america latina", "Sudamérica": "south america america del sur", "Medio Oriente": "middle east oriente medio", "Oceanía": "oceania" };
+// Selección de Procedencia: lista de países y regiones (nombres). Selección de Idioma: códigos y familias ("g:" + nombre).
+const asList = (v) => Array.isArray(v) ? v : v && v !== "Cualquier lugar" ? [v] : [];
+const countriesOf = (sel) => [...new Set(asList(sel).flatMap((v) => REGIONS[v] || (COUNTRIES[v] ? [v] : [])))];
+const LGROUP = Object.fromEntries(LANG_GROUPS);
+const langsOf = (sel) => [...new Set(asList(sel).flatMap((v) => v.startsWith("g:") ? LGROUP[v.slice(2)] || [] : LANGS[v] ? [v] : []))];
+const langName = (c) => (LANGS[c] || ["?"])[0].replace(/\s*\(.*\)$/, "");
+const selLabel = (k, v) => k === "idioma" ? (v.startsWith("g:") ? "Idiomas " + v.slice(2).toLowerCase() : langName(v)) : v;
+// Géneros: nombre en castellano → [tag de MusicBrainz, id de género de Deezer (o 0), otros nombres]
+const GENRES = { "Rock": ["rock", 152], "Rock nacional": ["rock nacional", 152, "rock argentino|argentine rock"], "Rock progresivo": ["progressive rock", 0, "prog"], "Rock alternativo": ["alternative rock", 85], "Pop": ["pop", 132], "Pop rock": ["pop rock", 132],
+  "Indie": ["indie", 85], "Punk": ["punk", 0], "Metal": ["heavy metal", 464, "heavy"], "Blues": ["blues", 153], "Jazz": ["jazz", 129], "Folklore": ["folklore", 466, "folk"], "Tango": ["tango", 0], "Cumbia": ["cumbia", 197],
+  "Reggae": ["reggae", 144], "Ska": ["ska", 0], "Hip hop": ["hip hop", 116, "rap"], "Trap": ["trap", 116], "Electrónica": ["electronic", 106, "electronica"], "Funk": ["funk", 169], "Psicodelia": ["psychedelic rock", 0, "psychedelic|psicodelico"], "Clásica": ["classical", 98, "musica clasica|classical"] };
+const DEF_CV = { gusto: "Luis Alberto Spinetta, Soda Stereo", genero: "Rock progresivo, Rock alternativo", idioma: ["spa"], origen: ["Argentina"], lugar: "", red: "Luis Alberto Spinetta", libre: "" };
+S.cv = { ...DEF_CV, origen: asList(S.region || "Argentina"), ...(S.redName ? { red: S.redName } : {}), ...(S.cv || {}) };
+S.cv.origen = asList(S.cv.origen); S.cv.idioma = asList(S.cv.idioma); // antes eran un solo valor
 const splitList = (v) => String(v || "").split(/\s*(?:,|;|\s+y\s+)\s*/i).map((x) => x.trim()).filter(Boolean);
 function short(k) {
   const v = S.cv;
-  if (k === "idioma") return (LANGS[v.idioma] || ["?"])[0];
-  if (k === "origen") return [v.lugar, v.origen].filter(Boolean).join(", ") || "Cualquier lugar";
+  if (k === "idioma") return v.idioma.map((x) => selLabel("idioma", x)).join(", ") || "sin elegir";
+  if (k === "origen") return [v.lugar, ...v.origen].filter(Boolean).join(", ") || "Cualquier lugar";
   return splitList(v[k]).join(", ") || "sin completar";
 }
 const spUrl = (t) => "https://open.spotify.com/search/" + q(t);
@@ -243,36 +286,81 @@ function listenBtns(x) { // según Preferencias: botones que abren la app o repr
 const XICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
 // ===== Pantallas =====
+// Selector de varios países/regiones o idiomas/familias: chips con lo elegido y un panel con buscador
+const PK = { open: "", f: "" };
+function pkGroups(k) {
+  if (k === "origen") return [...COUNTRY_GROUPS.map(([g, cs]) => ({ g, gv: g, gal: REGION_AL[g] || "", items: cs.map((c) => ({ v: c, label: c, al: (COUNTRIES[c][2] || "") + " " + COUNTRIES[c][0] })) })),
+    { g: "Regiones más amplias o que cruzan las de arriba", gv: "", items: Object.keys(WIDE_REGIONS).map((r) => ({ v: r, label: `${r} (${WIDE_REGIONS[r].length} países)`, al: REGION_AL[r] || "" })) }];
+  return LANG_GROUPS.map(([g, cs]) => ({ g, gv: "g:" + g, gal: "", items: cs.map((c) => ({ v: c, label: LANGS[c][0], al: LANGS[c][2] + " " + c })) }));
+}
+const pkCovered = (k, v) => { const sel = S.cv[k].filter((x) => x !== v); return k === "origen" ? !!COUNTRIES[v] && countriesOf(sel).includes(v) : !!LANGS[v] && langsOf(sel).includes(v); };
+function pkChips(k) {
+  const sel = S.cv[k], open = PK.open === k;
+  const ch = sel.map((v) => `<span class="chip sel" style="border-color:${COLORS[k]}">${esc(selLabel(k, v))}${REGIONS[v] ? ` <span class="mut">(${REGIONS[v].length} países)</span>` : v.startsWith("g:") ? ` <span class="mut">(${(LGROUP[v.slice(2)] || []).length})</span>` : ""}
+    <button class="chx" data-act="pkrm" data-k="${k}" data-v="${esc(v)}" aria-label="Sacar ${esc(selLabel(k, v))}">×</button></span>`).join("");
+  return `${ch || `<span class="mut" style="font-size:13px">${k === "origen" ? "Cualquier lugar" : "Ningún idioma elegido"}</span>`}
+    <button class="gch" style="color:${COLORS[k]};border-color:#3A3F49" data-act="pkopen" data-k="${k}" aria-expanded="${open}">${open ? "Cerrar" : sel.length ? "＋ Sumar o cambiar" : "＋ Elegir"}</button>`;
+}
+function pkList(k) {
+  const f = norm(PK.f), sel = S.cv[k], hit = (t) => !f || norm(t).includes(f);
+  const box = (v, label, al, covered) => { const on = sel.includes(v) || covered;
+    return `<label class="pko${covered ? " cov" : ""}"><input type="checkbox" data-pk="${k}" value="${esc(v)}"${on ? " checked" : ""}${covered ? " disabled" : ""}> ${esc(label)}</label>`; };
+  const html = pkGroups(k).map((G) => {
+    const gHit = hit(G.g + " " + G.gal), items = G.items.filter((it) => gHit || hit(it.label + " " + it.al));
+    if (!items.length) return "";
+    const whole = G.gv ? `<label class="pko pkh"><input type="checkbox" data-pk="${k}" value="${esc(G.gv)}"${sel.includes(G.gv) || pkCovered(k, G.gv) ? " checked" : ""}> <b>${esc(G.g)}</b> <span class="mut">· toda la ${k === "origen" ? "región" : "familia"} (${G.items.length})</span></label>`
+      : `<div class="lbl" style="margin:4px 0 2px">${esc(G.g)}</div>`;
+    return `<div class="pkg">${whole}<div class="pki">${items.map((it) => box(it.v, it.label, it.al, pkCovered(k, it.v))).join("")}</div></div>`;
+  }).join("");
+  return html || `<p class="mut" style="margin:0;font-size:13px">No encontré «${esc(PK.f)}».</p>`;
+}
+function pkToggle(k, v, on) {
+  let sel = S.cv[k].filter((x) => x !== v);
+  if (on) {
+    const inside = k === "origen" ? (REGIONS[v] || []) : v.startsWith("g:") ? (LGROUP[v.slice(2)] || []) : [];
+    sel = [...sel.filter((x) => !inside.includes(x)), v]; // al elegir la región entera, sus países sueltos sobran
+  }
+  S.cv[k] = sel; save(); pkPaint(k);
+}
+function pkPaint(k) {
+  const c = document.getElementById("pkc-" + k), l = document.getElementById("pkl-" + k);
+  if (c) c.innerHTML = pkChips(k); if (l) l.innerHTML = pkList(k);
+}
+function picker(k) {
+  const open = PK.open === k;
+  return `<div class="col" style="gap:8px"><div id="pkc-${k}" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${pkChips(k)}</div>
+    ${open ? `<div class="pk"><input class="cvi" data-pkf="${k}" value="${esc(PK.f)}" placeholder="${k === "origen" ? "Buscar país o región (también en inglés: USA, Spain…)" : "Buscar idioma (también Castellano, Spanish, English…)"}" aria-label="Buscar en la lista">
+      <div id="pkl-${k}" class="pkl">${pkList(k)}</div>
+      <p class="mut" style="margin:0;font-size:12px">${k === "origen" ? "Elegí regiones enteras (se aplican todos sus países) o países sueltos, todos los que quieras." : "Elegí familias enteras (se aplican todos sus idiomas) o idiomas sueltos, todos los que quieras."}</p></div>` : ""}</div>`;
+}
 function editor(k) {
   const v = S.cv, id = "cv-" + k;
-  if (k === "idioma") return `<select id="${id}" data-cv="idioma" aria-label="Idioma">${LANG_GROUPS.map(([gl, cs]) => `<optgroup label="${esc(gl)}">${cs.split(" ").map((c) =>
-    `<option value="${c}"${v.idioma === c ? " selected" : ""}>${esc(LANGS[c][0])}</option>`).join("")}</optgroup>`).join("")}</select>`;
-  if (k === "origen") {
-    const o = (n) => `<option${v.origen === n ? " selected" : ""}>${esc(n)}</option>`;
-    const opts = o("Cualquier lugar") + `<optgroup label="Regiones">${Object.keys(REGIONS).map(o).join("")}</optgroup>` + COUNTRY_GROUPS.map(([gl, cs]) => `<optgroup label="${esc(gl)}">${cs.map(o).join("")}</optgroup>`).join("");
-    return `<div style="display:flex;flex-wrap:wrap;gap:8px"><select id="${id}" data-cv="origen" aria-label="País o región">${opts}</select>
-      <input class="cvi" data-cv="lugar" value="${esc(v.lugar)}" placeholder="Provincia o ciudad (opcional)" aria-label="Provincia o ciudad"></div>`;
-  }
-  const ph = { gusto: "Ej.: Spinetta, Soda Stereo", genero: "Ej.: Rock progresivo, Folklore", red: "Ej.: Luis Alberto Spinetta" }[k];
+  if (k === "idioma") return picker("idioma");
+  if (k === "origen") return `${picker("origen")}<input class="cvi" style="margin-top:8px" data-cv="lugar" value="${esc(v.lugar)}" placeholder="Provincia o ciudad (opcional)" aria-label="Provincia o ciudad">`;
+  const ph = { gusto: "Ej.: Spinetta, Soda Stereo", genero: "Ej.: Rock progresivo, Folklore", red: "Ej.: Luis Alberto Spinetta", libre: "Ej.: bandoneón, saxo, luna" }[k];
   const chips = k === "genero" ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${Object.keys(GENRES).filter((g) => !splitList(v.genero).map(norm).includes(norm(g))).slice(0, 14)
     .map((g) => `<button class="gch" data-act="addg" data-k="${esc(g)}">+ ${esc(g)}</button>`).join("")}</div>` : "";
   const fs = k === "gusto" ? favSeeds() : [];
   const fh = fs.length ? `<div class="mut" style="font-size:13px;margin-top:6px">Además se usan tus favoritos: ${esc(fs.join(", "))}. Se cambia en Preferencias.</div>` : "";
-  return `<input id="${id}" class="cvi" data-cv="${k}" value="${esc(v[k])}" placeholder="${ph}" aria-label="${CATALOG[k].label}">${chips}${fh}`;
+  const lh = k === "libre" ? `<div class="mut" style="font-size:13px;margin-top:6px">Se busca en varios idiomas: lo que esté relacionado en Wikidata (instrumento que toca, tema, influencia), las etiquetas de MusicBrainz y los títulos de sus canciones. Las letras completas no se pueden buscar con fuentes gratis y sin clave.</div>` : "";
+  return `<input id="${id}" class="cvi" data-cv="${k}" value="${esc(v[k] || "")}" placeholder="${ph}" aria-label="${CATALOG[k].label}">${chips}${fh}${lh}`;
 }
 function vSearch() {
   const n = S.criteria.length, conn = S.mode === "all" ? "Y además" : "O bien";
-  const crit = S.criteria.map((k, i) => { const c = CATALOG[k]; return `<div class="col" style="gap:8px">
+  const crit = S.criteria.map((k, i) => { const c = CATALOG[k]; return `<div class="col critw" data-ck="${k}" style="gap:8px">
       ${i ? `<div class="conn"><span></span>${conn}</div>` : ""}
-      <div class="card crit" style="align-items:flex-start"><span class="dot" style="background:${COLORS[k]};margin-top:5px"></span>
-        <div style="flex:1 1 auto;min-width:0"><div class="lbl" style="margin-bottom:6px">${esc(c.label)} <span style="text-transform:none;letter-spacing:0">· ${esc(c.hint)}</span></div>${editor(k)}</div>
+      <div class="card crit" style="align-items:flex-start">
+        <button class="hdl" data-drag="${k}" aria-label="Arrastrar para mover ${esc(c.label)}" title="Arrastrar para cambiar el orden">⠿</button>
+        <span class="dot" style="background:${COLORS[k]};margin-top:5px"></span>
+        <div class="cbody" style="flex:1 1 auto;min-width:0"><div class="lbl" style="margin-bottom:6px">${i + 1}. ${esc(c.label)} <span style="text-transform:none;letter-spacing:0">· ${esc(c.hint)}</span></div>${editor(k)}</div>
+        <div class="mv"><button class="x sm" data-act="up" data-k="${k}" aria-label="Subir ${esc(c.label)}"${i ? "" : " disabled"}>↑</button><button class="x sm" data-act="down" data-k="${k}" aria-label="Bajar ${esc(c.label)}"${i < n - 1 ? "" : " disabled"}>↓</button></div>
         <button class="x" data-act="rm" data-k="${k}" aria-label="Quitar criterio ${esc(c.label)}">${XICON}</button></div></div>`; }).join("");
   const adds = Object.keys(CATALOG).filter((k) => !S.criteria.includes(k)).map((k) => { const c = CATALOG[k]; return `<button class="add" data-act="addc" data-k="${k}">
       <span class="dot" style="background:${COLORS[k]}"></span><span class="col"><span style="font-weight:600">${esc(c.label)}</span><span class="mut" style="font-size:13px">${esc(c.hint)}</span></span></button>`; }).join("");
   const sum = n === 0 ? "Sumá al menos un criterio" : n + (n === 1 ? " criterio" : " criterios") + (S.mode === "all" ? ", se cumplen todos" : ", alcanza con uno");
   return `<section class="col" style="gap:24px">
     <div><h1 style="font-size:40px">Descubrí música encadenando criterios</h1>
-      <p class="mut" style="margin:0;max-width:680px">Sumá bloques uno detrás de otro: tus gustos, de dónde es el artista, en qué idioma canta y por qué red de músicos querés tirar del hilo.</p></div>
+      <p class="mut" style="margin:0;max-width:680px">Sumá bloques uno detrás de otro: artistas que te gustan, de dónde es el artista, en qué idioma canta y por qué red de músicos querés tirar del hilo.</p></div>
     <div class="row">
       <div class="main-col">
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
@@ -281,7 +369,8 @@ function vSearch() {
             <button class="${S.mode === "all" ? "on" : ""}" data-act="mode" data-k="all" aria-pressed="${S.mode === "all"}">Que cumpla todos</button>
             <button class="${S.mode === "any" ? "on" : ""}" data-act="mode" data-k="any" aria-pressed="${S.mode === "any"}">Que cumpla alguno</button></div>
         </div>
-        ${n ? crit : `<div class="mut" style="border:1px dashed #3A3F49;border-radius:14px;padding:28px;text-align:center">Todavía no hay criterios. Sumá el primero desde ${matchMedia("(max-width:860px)").matches ? "abajo" : "la derecha"}.</div>`}
+        ${n > 1 ? `<p class="mut" style="margin:0;font-size:13px">El orden importa: el primero pesa más en el % de coincidencia. Cambialo con ↑ ↓ o arrastrando ⠿.</p>` : ""}
+        <div id="critList" class="col" style="gap:8px">${n ? crit : `<div class="mut" style="border:1px dashed #3A3F49;border-radius:14px;padding:28px;text-align:center">Todavía no hay criterios. Sumá el primero desde ${matchMedia("(max-width:860px)").matches ? "abajo" : "la derecha"}.</div>`}</div>
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:8px">
           <button class="btn" data-act="go" data-k="results"${n ? "" : " disabled"}>Buscar recomendaciones</button>
           <span class="mut" style="font-size:13px">${sum}</span></div>
@@ -519,38 +608,55 @@ async function lbSimilar(mbid) { // primero la API de similares de ListenBrainz;
   try {
     const d = await srcFetch(`https://labs.api.listenbrainz.org/similar-artists/json?artist_mbids=${mbid}&algorithm=${LB_ALG}`, 14, (u) => getJSON(u, "ListenBrainz"));
     const flat = (Array.isArray(d) ? d.flat(2) : []).filter((x) => x && x.artist_mbid && x.artist_mbid !== mbid);
-    if (flat.length) return flat.sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 25).map((x) => ({ mbid: x.artist_mbid, name: x.name || x.artist_name, det: x.comment || "" }));
+    if (flat.length) return flat.sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 40).map((x) => ({ mbid: x.artist_mbid, name: x.name || x.artist_name, det: x.comment || "" }));
   } catch (e) { /* se prueba la otra */ }
-  const d = await srcFetch(`https://api.listenbrainz.org/1/lb-radio/artist/${mbid}?mode=easy&max_similar_artists=25&max_recordings_per_artist=1&pop_begin=0&pop_end=100`, 14, (u) => getJSON(u, "ListenBrainz"));
+  const d = await srcFetch(`https://api.listenbrainz.org/1/lb-radio/artist/${mbid}?mode=easy&max_similar_artists=40&max_recordings_per_artist=1&pop_begin=0&pop_end=100`, 14, (u) => getJSON(u, "ListenBrainz"));
   return Object.entries(d || {}).filter(([k]) => k !== mbid).map(([k, v]) => { const r = (Array.isArray(v) ? v[0] : v) || {};
     return { mbid: k, name: r.similar_artist_name || r.artist_name || "", listens: r.total_listen_count || 0 }; })
-    .filter((x) => x.name).sort((a, b) => b.listens - a.listens).slice(0, 25);
+    .filter((x) => x.name).sort((a, b) => b.listens - a.listens).slice(0, 40);
 }
 const mbX = (a) => ({ cc: a.country || "", tags: (a.tags || []).map((t) => norm(t.name)) });
 const mbArtistDet = (a) => [TYPE_ES[a.type] || "", a.area && a.area.name || a.country || "", years(a["life-span"] || {}), a.disambiguation || ""].filter(Boolean).join(" · ");
 const fmtN = (n) => Number(n).toLocaleString("es-AR");
-async function mbFirst(name) { const d = await mbFetch("artist?query=" + q(name) + "&limit=1", 7); return (d.artists || [])[0] || null; }
+// Busca el artista por nombre: primero el que coincide exacto (nombre o alias), si no, el de mejor puntaje de MusicBrainz.
+// Antes se tomaba siempre el primer resultado, y a veces era otro artista con un nombre parecido.
+async function mbFirst(name) {
+  const d = await mbFetch("artist?query=" + q(name) + "&limit=8", 7), list = d.artists || [], n = norm(name);
+  const exact = list.filter((a) => norm(a.name) === n || norm(a["sort-name"]) === n || (a.aliases || []).some((x) => norm(x.name) === n));
+  const pick = (l) => l.slice().sort((a, b) => (b.score || 0) - (a.score || 0) || (b.tags || []).length - (a.tags || []).length)[0];
+  return pick(exact.length ? exact : list.filter((a) => (a.score || 0) >= 90)) || list[0] || null;
+}
 function wdArtists(where, why) { // artistas con id de MusicBrainz en Wikidata, los más conocidos primero (más wikis)
-  return wdFetch(`SELECT DISTINCT ?a ?aLabel ?mbid ?l ?c ?k WHERE { ${where} ?a wdt:P434 ?mbid; wikibase:sitelinks ?l. SERVICE wikibase:label { bd:serviceParam wikibase:language "es,en". } } ORDER BY DESC(?l) LIMIT 80`)
+  return wdFetch(`SELECT DISTINCT ?a ?aLabel ?mbid ?l ?c ?k WHERE { ${where} ?a wdt:P434 ?mbid; wikibase:sitelinks ?l. SERVICE wikibase:label { bd:serviceParam wikibase:language "es,en,pt,fr,it,de,mul". } } ORDER BY DESC(?l) LIMIT 80`)
     .then((d) => (d.results && d.results.bindings || []).map((b) => ({ mbid: b.mbid.value, name: b.aLabel.value, wd: b.a.value, l: +b.l.value, c: b.c && b.c.value.split("/").pop(), why: typeof why === "function" ? why(b) : why }))
       .filter((x) => !/^Q\d+$/.test(x.name)));
 }
 // Solo músicos (ocupación que sea un tipo de músico) o grupos musicales
 const WD_MUS = "wdt:P106/wdt:P279* wd:Q639669.", WD_GRP = "wdt:P31/wdt:P279* wd:Q215380.";
+const WD_MAX_C = 24; // tope de países consultados por criterio (cada uno es una consulta)
 // Una consulta por país (todas juntas tardan demasiado y Wikidata corta a los 60 s), de a 3 a la vez
 async function wdByCountries(qids, extra, why, note, vals = "") {
   const out = [], list = [...qids];
   let fails = 0;
-  const worker = async () => { while (list.length) { const c = list.shift();
-    try { out.push(...await wdArtists(`VALUES ?c { wd:${c} } ${vals}{ ?a wdt:P27 ?c; ${extra}${WD_MUS} BIND("p" AS ?k) } UNION { ?a wdt:P495 ?c; ${WD_GRP} BIND("g" AS ?k) }`, why)); }
+  const worker = async () => { while (list.length) { const c = list.shift(), v = typeof vals === "function" ? vals(c) : vals;
+    try { out.push(...await wdArtists(`VALUES ?c { wd:${c} } ${v}{ ?a wdt:P27 ?c; ${extra}${WD_MUS} BIND("p" AS ?k) } UNION { ?a wdt:P495 ?c; ${WD_GRP} BIND("g" AS ?k) }`, why)); }
     catch (e) { fails++; } } };
   await Promise.all([worker(), worker(), worker()]);
   if (fails) note(fails === qids.length ? "Wikidata no respondió." : `Wikidata no respondió para ${fails} de ${qids.length} países.`);
   return out.sort((a, b) => b.l - a.l);
 }
-const QNAME = { ...Object.fromEntries(Object.entries(COUNTRIES).map(([n, [, qid]]) => [qid, n])), Q15180: "la Unión Soviética", Q33946: "Checoslovaquia", Q1036: "Uganda", Q962: "Benín", Q1032: "Níger", Q1005: "Gambia", Q971: "República del Congo", Q1030: "Namibia", Q423: "Corea del Norte", Q334: "Singapur", Q889: "Afganistán", Q810: "Jordania",
-  Q16: "Canadá", Q408: "Australia", Q27: "Irlanda", Q664: "Nueva Zelanda", Q45: "Portugal", Q142: "Francia", Q31: "Bélgica", Q38: "Italia", Q774: "Guatemala", Q800: "Costa Rica", Q1183: "Puerto Rico", Q786: "República Dominicana", Q783: "Honduras", Q792: "El Salvador", Q811: "Nicaragua", Q804: "Panamá" };
-// Cada constructor devuelve artistas { name, mbid?, det, why, src, pic? } y avisa el paso con step()
+const QNAME = { ...Object.fromEntries(Object.entries(COUNTRIES).map(([n, [, qid]]) => [qid, n])), Q15180: "la Unión Soviética", Q33946: "Checoslovaquia", Q1036: "Uganda", Q962: "Benín", Q1032: "Níger", Q1005: "Gambia", Q971: "República del Congo", Q1030: "Namibia", Q423: "Corea del Norte", Q334: "Singapur", Q889: "Afganistán", Q810: "Jordania" };
+// Wikidata: busca un texto en cualquier idioma y devuelve los ítems que coinciden (con su nombre en inglés y en castellano)
+async function wdSearch(text) {
+  const out = new Map();
+  for (const lang of ["es", "en"]) {
+    try { const d = await srcFetch(`https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&origin=*&type=item&limit=5&language=${lang}&uselang=es&search=${q(text)}`, 14, (u) => getJSON(u, "Wikidata"));
+      for (const s of d.search || []) if (!out.has(s.id)) out.set(s.id, { id: s.id, label: s.label || text, desc: s.description || "" }); }
+    catch (e) { /* se prueba el otro idioma */ }
+  }
+  return [...out.values()].slice(0, 5);
+}
+// Cada constructor devuelve artistas { name, mbid?, det, why, src, pic?, st? }; st = fuerza del vínculo (0 a 1), para el % de coincidencia
 const BUILD = {
   async gusto(v, step, note) {
     const out = [], typed = splitList(v.gusto).slice(0, 5), favs = (v.favs || []).filter((f) => !typed.some((t) => norm(t) === norm(f)));
@@ -558,11 +664,13 @@ const BUILD = {
     if (!names.length) { note("Escribí uno o más artistas que te gusten, o marcá favoritos en los resultados."); return out; }
     if (favs.length) note(`También se usan tus favoritos: ${favs.join(", ")}.`);
     for (const n of names) {
-      step(`Gusto: buscando «${n}» en MusicBrainz…`);
+      step(`Artistas: buscando «${n}» en MusicBrainz…`);
       let a = null; try { a = await mbFirst(n); } catch (e) { note(`No pude buscar «${n}» en MusicBrainz (${e.message}).`); continue; }
       if (!a) { note(`No encontré «${n}» en MusicBrainz.`); continue; }
-      step(`Gusto: artistas parecidos a ${a.name} (ListenBrainz)…`);
-      try { (await lbSimilar(a.id)).forEach((s) => out.push({ name: s.name, mbid: s.mbid, det: s.listens ? fmtN(s.listens) + " escuchas en ListenBrainz" : s.det || "", why: "Parecido a " + a.name + (favs.includes(n) ? " (tu favorito)" : ""), src: "ListenBrainz" })); }
+      if (norm(a.name) !== norm(n)) note(`«${n}» se tomó como ${a.name}${a.disambiguation ? " (" + a.disambiguation + ")" : ""}.`);
+      step(`Artistas: parecidos a ${a.name} (ListenBrainz)…`);
+      try { const sim = await lbSimilar(a.id);
+        sim.forEach((s, i) => out.push({ name: s.name, mbid: s.mbid, det: s.listens ? fmtN(s.listens) + " escuchas en ListenBrainz" : s.det || "", why: "Parecido a " + a.name + (favs.includes(n) ? " (tu favorito)" : ""), src: "ListenBrainz", st: 1 - 0.5 * i / Math.max(1, sim.length) })); }
       catch (e) { note(`No pude traer los parecidos a ${a.name} (${e.message}).`); }
     }
     return out;
@@ -571,9 +679,10 @@ const BUILD = {
     const out = [], list = splitList(v.genero).slice(0, 4), dz = new Set();
     if (!list.length) { note("Escribí uno o más géneros."); return out; }
     for (const g of list) {
-      const known = Object.entries(GENRES).find(([n]) => norm(n) === norm(g)), [tag, dzId] = known ? known[1] : [g.toLowerCase(), 0], label = known ? known[0] : g;
+      const known = genreOf(g), [tag, dzId] = known ? known[1] : [g.toLowerCase(), 0], label = known ? known[0] : g;
       step(`Género: artistas con la etiqueta «${tag}» en MusicBrainz…`);
-      try { const d = await mbFetch(`artist?query=${q('tag:"' + tag + '"')}&limit=25`, 7); (d.artists || []).forEach((a) => out.push({ name: a.name, mbid: a.id, det: mbArtistDet(a), why: "Etiqueta «" + label + "» en MusicBrainz", src: "MusicBrainz", ...mbX(a) })); }
+      const tq = [...new Set([tag, norm(g)])].map((t) => 'tag:"' + t + '"').join(" OR ");
+      try { const d = await mbFetch(`artist?query=${q(tq)}&limit=25`, 7); (d.artists || []).forEach((a) => out.push({ name: a.name, mbid: a.id, det: mbArtistDet(a), why: "Etiqueta «" + label + "» en MusicBrainz", src: "MusicBrainz", ...mbX(a) })); }
       catch (e) { note(`MusicBrainz no respondió para «${label}» (${e.message}).`); }
       if (dzId && !dz.has(dzId)) {
         dz.add(dzId); step(`Género: los más escuchados de «${label}» en Deezer…`);
@@ -584,37 +693,53 @@ const BUILD = {
     return out;
   },
   async origen(v, step, note) {
-    const out = [], cs = countriesOf(v.origen), lugar = String(v.lugar || "").trim();
+    const out = [], cs = countriesOf(v.origen), lugar = String(v.lugar || "").trim(), lbl = asList(v.origen).join(", ");
     if (lugar) {
+      // La provincia o ciudad se busca por nombre: primero se buscan las áreas de MusicBrainz (con sus alias en otros idiomas)
+      step(`Procedencia: buscando «${lugar}» en MusicBrainz…`);
+      let names = [lugar];
+      try { const d = await mbFetch(`area?query=${q('area:"' + lugar + '" OR alias:"' + lugar + '"')}&limit=5`, 30);
+        names = [...new Set([lugar, ...(d.areas || []).filter((a) => (a.score || 0) >= 80).slice(0, 3).flatMap((a) => [a.name, ...(a.aliases || []).map((x) => x.name)])])].slice(0, 8); }
+      catch (e) { /* se busca con el nombre escrito */ }
       step(`Procedencia: artistas de «${lugar}» en MusicBrainz…`);
-      try { const d = await mbFetch(`artist?query=${q('area:"' + lugar + '" OR beginarea:"' + lugar + '"')}&limit=40`, 7);
+      try { const d = await mbFetch(`artist?query=${q(names.map((n) => 'area:"' + n + '" OR beginarea:"' + n + '"').join(" OR "))}&limit=50`, 7);
         (d.artists || []).filter((a) => !cs.length || cs.some((c) => COUNTRIES[c][0] === a.country) || !a.country)
           .forEach((a) => out.push({ name: a.name, mbid: a.id, det: mbArtistDet(a), why: "De " + [a["begin-area"] && a["begin-area"].name, a.area && a.area.name].filter(Boolean).filter((x, i, l) => l.indexOf(x) === i).join(", "), src: "MusicBrainz", ...mbX(a) })); }
       catch (e) { note(`MusicBrainz no respondió (${e.message}).`); }
     }
     if (cs.length) {
-      step(`Procedencia: artistas de ${v.origen} en Wikidata…`);
-      const wd = await wdByCountries(cs.map((c) => COUNTRIES[c][1]), "", (b) => "De " + (QNAME[b.c.value.split("/").pop()] || v.origen) + " (Wikidata)", note);
+      if (cs.length > WD_MAX_C) note(`Elegiste ${cs.length} países: en Wikidata se consultan los primeros ${WD_MAX_C}; los demás cuentan igual al cruzar los criterios.`);
+      else if (cs.length > 8) note(`Son ${cs.length} países: la primera vez puede tardar un par de minutos (después queda guardado).`);
+      step(`Procedencia: artistas de ${lbl} en Wikidata…`);
+      const wd = await wdByCountries(cs.slice(0, WD_MAX_C).map((c) => COUNTRIES[c][1]), "", (b) => "De " + (QNAME[b.c.value.split("/").pop()] || lbl) + " (Wikidata)", note);
       wd.forEach((x) => out.push({ ...x, det: x.l + " wikis", src: "Wikidata" }));
-      try { if (!wd.length) throw new Error("sin datos"); }
-      catch (e) {
+      if (!wd.length) {
         note("Sin datos de Wikidata: uso MusicBrainz.");
-        for (const c of cs.slice(0, 4)) { try { const d = await mbFetch(`artist?query=${q("country:" + COUNTRIES[c][0])}&limit=25`, 7); (d.artists || []).forEach((a) => out.push({ name: a.name, mbid: a.id, det: mbArtistDet(a), why: "De " + c + " (MusicBrainz)", src: "MusicBrainz", ...mbX(a) })); } catch (e2) {} }
+        for (const c of cs.slice(0, 6)) { try { const d = await mbFetch(`artist?query=${q("country:" + COUNTRIES[c][0])}&limit=25`, 7); (d.artists || []).forEach((a) => out.push({ name: a.name, mbid: a.id, det: mbArtistDet(a), why: "De " + c + " (MusicBrainz)", src: "MusicBrainz", ...mbX(a) })); } catch (e2) {} }
       }
-    } else if (!lugar) note("Con «Cualquier lugar» este criterio no filtra nada: elegí un país o una región, o escribí una provincia o ciudad.");
+    } else if (!lugar) note("Con «Cualquier lugar» este criterio no filtra nada: elegí países o regiones, o escribí una provincia o ciudad.");
     return out;
   },
   async idioma(v, step, note) {
-    const out = [], [lfull, lq] = LANGS[v.idioma] || LANGS.spa, lname = lfull.replace(/\s*\(.*\)$/, "");
-    step(`Idioma: artistas que cantan en ${lname.toLowerCase()} (Wikidata)…`);
-    try { (await wdByCountries(LANG_C[v.idioma || "spa"].split(" ").slice(0, 8), `wdt:P1412 ?lg; `,
-      (b) => b.k && b.k.value === "g" ? "Banda de " + (QNAME[b.c.value.split("/").pop()] || "un país donde se habla " + lname.toLowerCase()) + " (Wikidata)" : "Canta en " + lname.toLowerCase() + " (Wikidata)", note,
-      `VALUES ?lg { ${lq.split(" ").map((x) => "wd:" + x).join(" ")} } `)).forEach((x) => out.push({ ...x, det: x.l + " wikis", src: "Wikidata" })); }
+    const out = [], codes = langsOf(v.idioma);
+    if (!codes.length) { note("Elegí uno o más idiomas, o una familia entera."); return out; }
+    const names = codes.map(langName), lbl = names.length > 3 ? names.slice(0, 3).join(", ") + ` y ${names.length - 3} más` : names.join(", ");
+    // Por país: en cada país se buscan solo los idiomas elegidos que se hablan ahí (así una sola consulta sirve para varios idiomas)
+    const byC = new Map();
+    codes.forEach((c) => LANG_C[c].split(" ").slice(0, 6).forEach((qid) => byC.set(qid, [...(byC.get(qid) || []), c])));
+    const qids = [...byC.keys()].slice(0, WD_MAX_C);
+    if (byC.size > WD_MAX_C) note(`Los idiomas elegidos se hablan en ${byC.size} países: en Wikidata se consultan ${WD_MAX_C}; los discos de MusicBrainz cubren todos.`);
+    step(`Idioma: artistas que cantan en ${lbl.toLowerCase()} (Wikidata)…`);
+    try { (await wdByCountries(qids, `wdt:P1412 ?lg; `,
+      (b) => { const c = b.c.value.split("/").pop(), ln = (byC.get(c) || []).map(langName).join(" o ").toLowerCase();
+        return b.k && b.k.value === "g" ? "Banda de " + (QNAME[c] || "un país donde se habla " + ln) + ", donde se habla " + ln + " (Wikidata)" : "Canta en " + ln + " (Wikidata)"; }, note,
+      (c) => `VALUES ?lg { ${(byC.get(c) || []).flatMap((x) => LANGS[x][1].split(" ")).map((x) => "wd:" + x).join(" ")} } `)).forEach((x) => out.push({ ...x, det: x.l + " wikis", src: "Wikidata", st: /^Banda/.test(x.why) ? 0.8 : 1 })); }
     catch (e) { note(`Wikidata no respondió (${e.message}).`); }
-    step(`Idioma: discos en ${lname.toLowerCase()} (MusicBrainz)…`);
-    try { const d = await mbFetch(`release?query=${q("lang:" + (v.idioma || "spa") + " AND primarytype:album")}&limit=80`, 7);
-      for (const r of d.releases || []) { const ac = (r["artist-credit"] || [])[0]; if (ac && ac.artist && !/^various artists$/i.test(ac.artist.name))
-        out.push({ name: ac.artist.name, mbid: ac.artist.id, det: "Disco: " + r.title, why: "Discos en " + lname.toLowerCase() + " (MusicBrainz)", src: "MusicBrainz" }); } }
+    step(`Idioma: discos en ${lbl.toLowerCase()} (MusicBrainz)…`);
+    try { const d = await mbFetch(`release?query=${q("(" + codes.slice(0, 12).map((c) => "lang:" + c).join(" OR ") + ") AND primarytype:album")}&limit=100`, 7);
+      for (const r of d.releases || []) { const ac = (r["artist-credit"] || [])[0], rl = (r["text-representation"] || {}).language;
+        if (ac && ac.artist && !/^various artists$/i.test(ac.artist.name))
+          out.push({ name: ac.artist.name, mbid: ac.artist.id, det: "Disco: " + r.title, why: "Discos en " + (LANGS[rl] ? langName(rl) : lbl).toLowerCase() + " (MusicBrainz)", src: "MusicBrainz" }); } }
     catch (e) { note(`MusicBrainz no respondió (${e.message}).`); }
     return out;
   },
@@ -623,33 +748,72 @@ const BUILD = {
     if (!name) { note("Escribí un músico, una banda o un productor."); return out; }
     step(`Red: buscando «${name}» en MusicBrainz…`);
     const a0 = await mbFirst(name); if (!a0) { note(`No encontré «${name}» en MusicBrainz.`); return out; }
+    if (norm(a0.name) !== norm(name)) note(`«${name}» se tomó como ${a0.name}${a0.disambiguation ? " (" + a0.disambiguation + ")" : ""}.`);
     step(`Red: bandas y proyectos de ${a0.name}…`);
     const a = await mbFetch("artist/" + a0.id + "?inc=artist-rels+release-rels+release-group-rels"), rels = a.relations || [];
     const isGroup = !!a.type && a.type !== "Person" && a.type !== "Character";
-    out.push({ name: a.name, mbid: a.id, det: mbArtistDet(a), why: "El artista de referencia", src: "MusicBrainz" });
+    out.push({ name: a.name, mbid: a.id, det: mbArtistDet(a), why: "El artista de referencia", src: "MusicBrainz", st: 1 });
     (isGroup ? membersOf(rels) : groupsOf(rels).filter((b) => b.type !== "is person")).forEach((r) =>
-      out.push({ name: r.name, mbid: r.id, det: [r.kind, r.years.join(", "), r.attrs.join(", ")].filter(Boolean).join(" · "), why: isGroup ? "Integrante de " + a.name : (r.kind === "Integrante" ? "Banda" : r.kind) + " de " + a.name, src: "MusicBrainz" }));
+      out.push({ name: r.name, mbid: r.id, det: [r.kind, r.years.join(", "), r.attrs.join(", ")].filter(Boolean).join(" · "), why: isGroup ? "Integrante de " + a.name : (r.kind === "Integrante" ? "Banda" : r.kind) + " de " + a.name, src: "MusicBrainz", st: r.kind === "Integrante" ? 1 : 0.8 }));
     prodsOf(rels).length && note(`${a.name} también tiene ${prodsOf(rels).length} producciones o participaciones: miralas en la Red de músicos.`);
     return out;
   },
+  async libre(v, step, note) {
+    const out = [], terms = splitList(v.libre).slice(0, 3);
+    if (!terms.length) { note("Escribí un instrumento, un tema o una palabra."); return out; }
+    for (const t of terms) {
+      // 1) Wikidata: el texto en cualquier idioma → sus ítems → músicos o grupos vinculados (instrumento, género, tema, influencia, premio, sello)
+      step(`Texto libre: buscando «${t}» en Wikidata…`);
+      const its = await wdSearch(t), en = new Set([norm(t)]);
+      if (its.length) {
+        const vals = its.map((x) => "wd:" + x.id).join(" ");
+        try { const d = await wdFetch(`SELECT DISTINCT ?a ?aLabel ?mbid ?l ?p ?it ?enl WHERE { VALUES ?it { ${vals} } VALUES ?p { wdt:P1303 wdt:P136 wdt:P921 wdt:P737 wdt:P166 wdt:P264 wdt:P106 }
+            ?a ?p ?it; wdt:P434 ?mbid; wikibase:sitelinks ?l. OPTIONAL { ?it rdfs:label ?enl. FILTER(LANG(?enl) = "en") }
+            SERVICE wikibase:label { bd:serviceParam wikibase:language "es,en,pt,fr,it,de,mul". } } ORDER BY DESC(?l) LIMIT 80`);
+          const PW = { P1303: "Toca", P136: "Género", P921: "Tema", P737: "Influido por", P166: "Premio", P264: "Sello", P106: "Es" };
+          for (const b of (d.results && d.results.bindings) || []) {
+            if (/^Q\d+$/.test(b.aLabel.value)) continue;
+            const it = its.find((x) => b.it.value.endsWith("/" + x.id)), p = b.p.value.split("/").pop();
+            if (b.enl) en.add(norm(b.enl.value));
+            out.push({ name: b.aLabel.value, mbid: b.mbid.value, l: +b.l.value, det: b.l.value + " wikis", why: `${PW[p] || "Vinculado a"}: ${(it && it.label) || t} (Wikidata)`, src: "Wikidata", st: p === "P1303" || p === "P921" ? 1 : 0.9 });
+          } }
+        catch (e) { note(`Wikidata no respondió para «${t}» (${e.message}).`); }
+      }
+      // 2) Etiquetas de MusicBrainz, con el texto y su nombre en inglés
+      step(`Texto libre: etiqueta «${t}» en MusicBrainz…`);
+      try { const d = await mbFetch(`artist?query=${q([...en].map((x) => 'tag:"' + x + '"').join(" OR "))}&limit=25`, 7);
+        (d.artists || []).forEach((a) => out.push({ name: a.name, mbid: a.id, det: mbArtistDet(a), why: `Etiqueta «${t}» en MusicBrainz`, src: "MusicBrainz", st: 0.9, ...mbX(a) })); }
+      catch (e) { note(`MusicBrainz no respondió para «${t}» (${e.message}).`); }
+      // 3) Títulos de canciones que tienen la palabra (las letras completas no están en fuentes gratis y sin clave)
+      step(`Texto libre: canciones con «${t}» en el título (MusicBrainz)…`);
+      try { const d = await mbFetch(`recording?query=${q('recording:"' + t + '"')}&limit=60`, 7), seen = new Set();
+        for (const r of d.recordings || []) { const ac = (r["artist-credit"] || [])[0]; if (!ac || !ac.artist || seen.has(ac.artist.id) || /^various artists$/i.test(ac.artist.name)) continue;
+          seen.add(ac.artist.id); out.push({ name: ac.artist.name, mbid: ac.artist.id, det: "Canción: " + r.title, why: `Canción «${r.title}»`, src: "MusicBrainz", st: 0.6 }); } }
+      catch (e) { note(`MusicBrainz no respondió para «${t}» (${e.message}).`); }
+      LIBRE_EN.set(norm(t), [...en]);
+    }
+    return out;
+  },
 };
+const LIBRE_EN = new Map(); // texto libre → sus nombres en inglés (para cruzar con etiquetas)
+const genreOf = (g) => Object.entries(GENRES).find(([n, [tag, , al]]) => norm(n) === norm(g) || norm(tag) === norm(g) || (al || "").split("|").includes(norm(g)));
 function dedupe(list) { // el mismo artista puede venir de dos fuentes: se juntan los "por qué"
   const m = new Map();
   for (const x of list) {
     const k = x.mbid || "n:" + norm(x.name), k2 = "n:" + norm(x.name), o = m.get(k) || m.get(k2);
-    if (!o) { const y = { ...x, whys: [x.why], srcs: [x.src] }; m.set(k, y); m.set(k2, y); continue; }
+    if (!o) { const y = { ...x, st: x.st ?? 1, whys: [x.why], srcs: [x.src] }; m.set(k, y); m.set(k2, y); continue; }
     if (!o.whys.includes(x.why)) o.whys.push(x.why);
     if (!o.srcs.includes(x.src)) o.srcs.push(x.src);
-    o.mbid = o.mbid || x.mbid; o.pic = o.pic || x.pic; o.det = o.det || x.det; o.cc = o.cc || x.cc; o.c = o.c || x.c; o.l = Math.max(o.l || 0, x.l || 0);
+    o.mbid = o.mbid || x.mbid; o.pic = o.pic || x.pic; o.det = o.det || x.det; o.cc = o.cc || x.cc; o.c = o.c || x.c; o.l = Math.max(o.l || 0, x.l || 0); o.st = Math.max(o.st ?? 1, x.st ?? 1);
     if (x.tags) o.tags = [...new Set([...(o.tags || []), ...x.tags])];
   }
   return [...new Set(m.values())].sort((a, b) => b.whys.length - a.whys.length);
 }
-const RES = { gen: 0, sig: "", sec: {}, comb: null, show: 30, peek: false };
+const RES = { gen: 0, sig: "", sec: {}, comb: null, peek: false };
 const sigOf = () => JSON.stringify([S.criteria, S.criteria.map((k) => k === "origen" ? [S.cv.origen, S.cv.lugar] : k === "gusto" ? [S.cv.gusto, favSeeds()] : S.cv[k])]);
 function runResults(force) {
   const sig = sigOf(); if (!force && sig === RES.sig) return;
-  const g = ++RES.gen; RES.sig = sig; RES.sec = {}; RES.comb = { step: "Esperando los criterios…", facts: null, notes: [] }; RES.show = 30;
+  const g = ++RES.gen; RES.sig = sig; RES.sec = {}; RES.comb = { step: "Esperando los criterios…", facts: null, notes: [] };
   const doneAll = () => { if (g === RES.gen && S.criteria.every((k) => RES.sec[k] && RES.sec[k].items)) crossFacts(g); };
   for (const k of S.criteria) {
     const sec = RES.sec[k] = { items: null, notes: [], err: "", step: "En espera…" };
@@ -660,26 +824,30 @@ function runResults(force) {
   paintRes();
 }
 
-// ===== Combinar criterios (Etapa 4) =====
+// ===== Combinar criterios (Etapa 4) y % de coincidencia =====
 // Se juntan todos los artistas que armó cada criterio y se revisa, uno por uno, qué criterios cumplen:
-// Gusto y Red solo por pertenecer a su lista; Procedencia, Idioma y Género también con datos del artista
+// Artistas, Red y Texto libre solo por pertenecer a su lista; Procedencia, Idioma y Género también con datos del artista
 // (país e idioma de Wikidata, país y etiquetas de MusicBrainz, géneros de Wikidata).
+// % de coincidencia: cada criterio pesa según su lugar en la cadena (el 1.º pesa más) y suma según la fuerza del vínculo.
 const VERIFIABLE = ["origen", "idioma", "genero"], FACTS_MAX = 300;
 const keyOf = (x) => x.mbid || "n:" + norm(x.name);
+const weightOf = (i, n) => n - i; // con 3 criterios: 3, 2 y 1
 function pool() { // candidatos: unión de las listas, con los "por qué" de pertenencia de cada criterio
   const m = new Map(), byName = new Map();
   for (const k of S.criteria) for (const x of (RES.sec[k] && RES.sec[k].items) || []) {
     const nk = "n:" + norm(x.name); let o = m.get(keyOf(x)) || byName.get(nk);
-    if (!o) { o = { name: x.name, mbid: x.mbid, pic: x.pic, det: x.det, cc: x.cc, c: x.c, l: x.l || 0, tags: x.tags || [], mem: {} }; m.set(keyOf(x), o); byName.set(nk, o); }
+    if (!o) { o = { name: x.name, mbid: x.mbid, pic: x.pic, det: x.det, cc: x.cc, c: x.c, l: x.l || 0, tags: x.tags || [], mem: {}, st: {} }; m.set(keyOf(x), o); byName.set(nk, o); }
     else { o.mbid = o.mbid || x.mbid; o.pic = o.pic || x.pic; o.det = o.det || x.det; o.cc = o.cc || x.cc; o.c = o.c || x.c; o.l = Math.max(o.l, x.l || 0); o.tags = [...new Set([...o.tags, ...(x.tags || [])])]; if (x.mbid) m.set(x.mbid, o); }
     o.mem[k] = [...new Set([...(o.mem[k] || []), ...x.whys])];
+    // varias razones dentro del mismo criterio refuerzan el vínculo
+    o.st[k] = Math.min(1, Math.max(o.st[k] || 0, x.st ?? 1) + 0.1 * (x.whys.length - 1));
   }
   return [...new Set(m.values())];
 }
 async function crossFacts(g) { // una consulta a Wikidata por cada 50 artistas: país, idiomas y géneros
   const c = RES.comb, need = S.criteria.some((k) => VERIFIABLE.includes(k)) && S.criteria.length > 1;
   if (!need) { c.facts = new Map(); c.step = ""; paintRes(); return; }
-  const fixed = S.criteria.filter((k) => !VERIFIABLE.includes(k)); // Gusto y Red: si hay que cumplir todos, solo sirven los que ya están en esas listas
+  const fixed = S.criteria.filter((k) => !VERIFIABLE.includes(k)); // Artistas, Red y Texto libre: si hay que cumplir todos, solo sirven los que ya están en esas listas
   const inFixed = (o) => fixed.every((k) => o.mem[k]) ? 1 : 0;
   const list = pool().filter((o) => o.mbid);
   list.sort((a, b) => inFixed(b) - inFixed(a) || Object.keys(b.mem).length - Object.keys(a.mem).length || b.l - a.l);
@@ -689,9 +857,10 @@ async function crossFacts(g) { // una consulta a Wikidata por cada 50 artistas: 
   c.step = `Cruzando criterios: datos de ${ids.length} artistas en Wikidata…`; paintRes();
   const worker = async () => { while (chunks.length) { const ch = chunks.shift();
     try {
+      // géneros con su nombre en inglés, castellano y portugués: así coinciden aunque se escriban en otro idioma
       const d = await wdFetch(`SELECT ?mbid (GROUP_CONCAT(DISTINCT STRAFTER(STR(?c), "entity/")) AS ?cs) (GROUP_CONCAT(DISTINCT STRAFTER(STR(?lg), "entity/")) AS ?lgs) (GROUP_CONCAT(DISTINCT LCASE(?gl); separator="|") AS ?gs) (MAX(?l) AS ?ls) WHERE {
         VALUES ?mbid { ${ch.map((x) => '"' + x + '"').join(" ")} } ?a wdt:P434 ?mbid. OPTIONAL { ?a wdt:P27|wdt:P495 ?c } OPTIONAL { ?a wdt:P1412 ?lg }
-        OPTIONAL { ?a wdt:P136 ?g. ?g rdfs:label ?gl. FILTER(LANG(?gl) = "en") } OPTIONAL { ?a wikibase:sitelinks ?l } } GROUP BY ?mbid`);
+        OPTIONAL { ?a wdt:P136 ?g. ?g rdfs:label ?gl. FILTER(LANG(?gl) IN ("en", "es", "pt")) } OPTIONAL { ?a wikibase:sitelinks ?l } } GROUP BY ?mbid`);
       for (const b of (d.results && d.results.bindings) || []) facts.set(b.mbid.value, { cs: (b.cs && b.cs.value || "").split(" ").filter(Boolean), lgs: (b.lgs && b.lgs.value || "").split(" ").filter(Boolean),
         gs: (b.gs && b.gs.value || "").split("|").filter(Boolean).map(norm), l: b.ls ? +b.ls.value : 0 });
     } catch (e) { fails++; }
@@ -702,42 +871,60 @@ async function crossFacts(g) { // una consulta a Wikidata por cada 50 artistas: 
   if (list.length > FACTS_MAX) c.notes.push(`Se revisaron con datos los ${FACTS_MAX} candidatos más prometedores de ${list.length}.`);
   c.facts = facts; c.step = ""; paintRes();
 }
-const CNAME_ISO = Object.fromEntries(Object.entries(COUNTRIES).map(([n, [iso]]) => [iso, n]));
-function checkCrit(k, o, f) { // devuelve los "por qué" que salen de los datos del artista (o null)
+function checkCrit(k, o, f) { // { w: "por qué" que salen de los datos del artista, st: fuerza } o null
   const v = S.cv;
   if (k === "origen") {
     const cs = countriesOf(v.origen); if (!cs.length) return null;
     const qs = (f && f.cs) || [], hit = cs.find((n) => qs.includes(COUNTRIES[n][1]) || o.cc === COUNTRIES[n][0] || o.c === COUNTRIES[n][1]);
     if (!hit || String(v.lugar || "").trim()) return null; // con provincia o ciudad solo vale la lista de MusicBrainz
-    return ["Es de " + hit];
+    return { w: ["Es de " + hit], st: 1 };
   }
   if (k === "idioma") {
-    const code = v.idioma || "spa", [lf, lq] = LANGS[code] || LANGS.spa, ln = lf.replace(/\s*\(.*\)$/, ""), lc = LANG_C[code].split(" "), qs = (f && f.cs) || [];
-    const ctry = qs.find((x) => lc.includes(x)) || (o.c && lc.includes(o.c) ? o.c : "") || (o.cc && Object.entries(COUNTRIES).find(([, [iso, qid]]) => iso === o.cc && lc.includes(qid)) || [, [, ""]])[1][1];
-    if (ctry) return [`Es de ${QNAME[ctry] || "un país"}, donde se habla ${ln.toLowerCase()}`];
-    if (!qs.length && !o.cc && f && f.lgs.some((x) => lq.split(" ").includes(x))) return [`Habla ${ln.toLowerCase()} (Wikidata)`];
+    const codes = langsOf(v.idioma), qs = (f && f.cs) || [];
+    if (!codes.length) return null;
+    const spoken = (f && f.lgs.length) ? codes.filter((c) => f.lgs.some((x) => LANGS[c][1].split(" ").includes(x))) : [];
+    const inC = (qid) => codes.filter((c) => LANG_C[c].split(" ").includes(qid));
+    const iso = o.cc && (Object.values(COUNTRIES).find(([i]) => i === o.cc) || [])[1];
+    const ctry = [...qs, o.c, iso].filter(Boolean).find((x) => inC(x).length);
+    if (ctry && spoken.length) return { w: [`Habla ${spoken.map(langName).join(" y ").toLowerCase()} y es de ${QNAME[ctry] || "un país donde se habla"}`], st: 1 };
+    if (ctry) return { w: [`Es de ${QNAME[ctry] || "un país"}, donde se habla ${inC(ctry).map(langName).join(" y ").toLowerCase()}`], st: 0.7 };
+    if (!qs.length && !o.cc && spoken.length) return { w: [`Habla ${spoken.map(langName).join(" y ").toLowerCase()} (Wikidata)`], st: 0.8 };
     return null;
   }
   if (k === "genero") {
-    const tags = [...(o.tags || []), ...((f && f.gs) || [])], out = [];
-    for (const gname of splitList(v.genero)) {
-      const known = Object.entries(GENRES).find(([n]) => norm(n) === norm(gname)), tag = norm(known ? known[1][0] : gname), label = known ? known[0] : gname;
-      const t = tags.find((x) => x === tag || x.includes(tag)); if (t) out.push(`Género «${label}» (${t})`);
+    const tags = [...(o.tags || []), ...((f && f.gs) || [])], out = [], asked = splitList(v.genero);
+    for (const gname of asked) {
+      const known = genreOf(gname), cand = [...new Set([norm(known ? known[1][0] : gname), norm(gname), ...(known ? [norm(known[0]), ...(known[1][2] || "").split("|").filter(Boolean)] : [])])];
+      const label = known ? known[0] : gname, t = tags.find((x) => cand.some((c) => x === c || x.includes(c)));
+      if (t) out.push(`Género «${label}» (${t})`);
     }
-    return out.length ? out : null;
+    return out.length ? { w: out, st: out.length / Math.max(1, asked.length) } : null;
+  }
+  if (k === "libre") {
+    const tags = [...(o.tags || []), ...((f && f.gs) || [])], out = [];
+    for (const t of splitList(v.libre)) { const cand = LIBRE_EN.get(norm(t)) || [norm(t)], hit = tags.find((x) => cand.some((c) => x === c || x.includes(c))); if (hit) out.push(`Etiqueta o género «${hit}»`); }
+    return out.length ? { w: out, st: 0.8 } : null;
   }
   return null;
 }
-function combined() { // { items, n } con los criterios cumplidos de cada artista y su "por qué"
+function combined() { // { items, n } con los criterios cumplidos de cada artista, su "por qué" y su % de coincidencia
   const c = RES.comb, facts = (c && c.facts) || new Map(), n = S.criteria.length;
+  const totalW = S.criteria.reduce((s, k, i) => s + weightOf(i, n), 0);
   const items = pool().map((o) => {
-    const f = o.mbid && facts.get(o.mbid), by = {};
-    for (const k of S.criteria) { const w = o.mem[k] || checkCrit(k, o, f); if (w && w.length) by[k] = w; }
-    return { ...o, by, score: Object.keys(by).length, l: Math.max(o.l || 0, (f && f.l) || 0) };
+    const f = o.mbid && facts.get(o.mbid), by = {}, st = {};
+    S.criteria.forEach((k) => {
+      let w = o.mem[k], s = o.st[k] || 0;
+      const chk = (!w || VERIFIABLE.includes(k)) ? checkCrit(k, o, f) : null;
+      if (chk) { w = [...new Set([...(w || []), ...chk.w])]; s = Math.max(s, chk.st); }
+      if (w && w.length) { by[k] = w; st[k] = s || 1; }
+    });
+    const pct = Math.round(100 * S.criteria.reduce((sum, k, i) => sum + (st[k] || 0) * weightOf(i, n), 0) / totalW);
+    return { ...o, by, stBy: st, score: Object.keys(by).length, pct, l: Math.max(o.l || 0, (f && f.l) || 0) };
   }).filter((x) => x.score);
-  items.sort((a, b) => b.score - a.score || Object.values(b.by).flat().length - Object.values(a.by).flat().length || b.l - a.l);
+  items.sort((a, b) => b.pct - a.pct || b.score - a.score || b.l - a.l);
   return { items, n };
 }
+const pctBar = (p) => `<div class="pct" title="${p}% de coincidencia"><div class="pctb"><span style="width:${p}%"></span></div><b>${p}%</b></div>`;
 function combCard(x, n) {
   const pic = x.pic ? `<img src="${esc(x.pic)}" alt="" width="56" height="56" loading="lazy" style="width:56px;height:56px;border-radius:50%;object-fit:cover;flex:none">`
     : `<div class="cover" aria-hidden="true" style="border-radius:50%;background:#16292A;color:#F5B841;font-size:20px">${esc(initials(x.name))}</div>`;
@@ -745,7 +932,8 @@ function combCard(x, n) {
     : `<div class="mut" style="display:flex;gap:8px;align-items:flex-start"><span class="dot" style="background:#3A3F49;margin-top:5px;flex:none"></span><span>${esc(CATALOG[k].label)}: no lo cumple (o no hay datos)</span></div>`).join("");
   return `<article class="card res">
     <div style="display:flex;gap:12px;align-items:center">${pic}
-      <div style="min-width:0"><div class="lbl">Cumple ${x.score} de ${n}</div><div class="disp" style="font-weight:700;font-size:18px;line-height:1.2">${esc(x.name)}</div>${x.det ? `<div class="sub" style="font-size:13px">${esc(x.det)}</div>` : ""}</div></div>
+      <div style="min-width:0;flex:1 1 auto"><div class="lbl">Cumple ${x.score} de ${n}</div><div class="disp" style="font-weight:700;font-size:18px;line-height:1.2">${esc(x.name)}</div>${x.det ? `<div class="sub" style="font-size:13px">${esc(x.det)}</div>` : ""}</div></div>
+    ${n > 1 ? pctBar(x.pct) : ""}
     <div class="why col" style="gap:6px"><b>Por qué</b>${whys}</div>${libBtns(x)}
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:auto">
       ${listenBtns(x)}
@@ -754,21 +942,21 @@ function combCard(x, n) {
 function paintComb() {
   const c = RES.comb, n = S.criteria.length; if (!c) return "";
   const pending = S.criteria.filter((k) => !(RES.sec[k] && RES.sec[k].items));
-  const head = `<h2 style="font-size:20px">${n === 1 ? "Resultados" : S.mode === "all" ? "Cumplen todos los criterios" : "Cumplen alguno, primero los que cumplen más"}</h2>`;
+  const head = `<h2 style="font-size:20px">${n === 1 ? "Resultados" : S.mode === "all" ? "Cumplen todos los criterios" : "Cumplen alguno, primero los de mayor coincidencia"}</h2>`;
   if (pending.length) return `<div class="col" style="gap:12px">${head}${S.criteria.map((k) => { const s = RES.sec[k]; return s && s.step ? `<div class="netload" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span>${esc(s.step)}</div>` : ""; }).join("")}
     <p class="mut" style="margin:0;font-size:13px">Faltan ${pending.length} de ${n} criterios para cruzar los resultados.</p></div>`;
   const notes = [...S.criteria.flatMap((k) => RES.sec[k].err ? [CATALOG[k].label + ": " + RES.sec[k].err] : []), ...c.notes];
   let { items } = combined(); const hid = hideK() ? items.filter(isKnown).length : 0; if (hid) items = items.filter((x) => !isKnown(x));
   const full = items.filter((x) => x.score === n);
   let list = S.mode === "all" ? full : items, extra = "";
-  if (S.mode === "all" && !full.length && items.length) { const best = items[0].score; list = items.filter((x) => x.score === best);
+  if (S.mode === "all" && !full.length && items.length) { const best = Math.max(...items.map((x) => x.score)); list = items.filter((x) => x.score === best);
     extra = `<p style="margin:0">Ningún artista cumple los ${n} criterios a la vez. Estos son los que cumplen más (${best} de ${n}); probá con «Que cumpla alguno» o sacá un criterio.</p>`; }
   const cnt = `<span class="mut" style="font-size:14px;font-weight:400;font-family:Inter,sans-serif">${list.length} ${list.length === 1 ? "artista" : "artistas"}</span>`;
+  const how = n > 1 ? `<p class="mut" style="margin:0;font-size:13px">% de coincidencia: cada criterio pesa según su lugar en la cadena (${S.criteria.map((k, i) => CATALOG[k].label + " " + weightOf(i, n)).join(", ")}) y suma según qué tan fuerte es el vínculo: un parecido de los primeros de ListenBrainz suma más que uno del final, «canta en el idioma» más que «es de un país donde se habla», y en Género cuenta cuántos de los géneros pedidos tiene.</p>` : "";
   return `<div class="col" style="gap:12px"><div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:10px">${head}${c.step ? "" : cnt}</div>
     ${c.step ? `<div class="netload" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span>${esc(c.step)}</div>` : ""}
-    ${notes.map((t) => `<p class="mut" style="margin:0;font-size:13px">${esc(t)}</p>`).join("")}${knownNote(hid)}${extra}
-    ${list.length ? `<div class="grid">${list.slice(0, RES.show).map((x) => combCard(x, n)).join("")}</div>` : c.step ? "" : '<p class="mut" style="margin:0">No salió ningún artista con estos criterios.</p>'}
-    ${list.length > RES.show ? `<button class="ghost" style="align-self:flex-start" data-act="more">Ver más (${list.length - RES.show} restantes)</button>` : ""}</div>`;
+    ${notes.map((t) => `<p class="mut" style="margin:0;font-size:13px">${esc(t)}</p>`).join("")}${knownNote(hid)}${extra}${list.length ? how : ""}
+    ${list.length ? `<div class="grid">${list.map((x) => combCard(x, n)).join("")}</div>` : c.step ? "" : '<p class="mut" style="margin:0">No salió ningún artista con estos criterios.</p>'}</div>`;
 }
 function resCard(x, k) {
   const pic = x.pic ? `<img src="${esc(x.pic)}" alt="" width="56" height="56" loading="lazy" style="width:56px;height:56px;border-radius:50%;object-fit:cover;flex:none">`
@@ -788,18 +976,17 @@ function knownNote(hid) {
 function paintRes() {
   const el = document.getElementById("resBody"); if (!el) return;
   const tab = S.criteria.includes(S.tab) ? S.tab : "todos";
-  const stale = RES.sig && sigOf() !== RES.sig ? `<div class="banner" role="status"><span>Cambiaron tus favoritos, que se usan en Gusto.</span><button class="ghost" data-act="resretry">Actualizar resultados</button></div>` : "";
+  const stale = RES.sig && sigOf() !== RES.sig ? `<div class="banner" role="status"><span>Cambiaron tus favoritos, que se usan en Artistas.</span><button class="ghost" data-act="resretry">Actualizar resultados</button></div>` : "";
   if (tab === "todos") { el.innerHTML = stale + (S.criteria.length ? paintComb() : '<p class="mut" style="margin:0">Sumá al menos un criterio en Buscar.</p>'); return; }
   el.innerHTML = stale + S.criteria.filter((k) => tab === k).map((k) => {
     const s = RES.sec[k]; if (!s) return "";
-    const all = s.items || [], hid = hideK() ? all.filter(isKnown).length : 0, items = hid ? all.filter((x) => !isKnown(x)) : all, max = 60;
+    const all = s.items || [], hid = hideK() ? all.filter(isKnown).length : 0, items = hid ? all.filter((x) => !isKnown(x)) : all;
     return `<div class="col" style="gap:12px"><h2 style="font-size:20px;display:flex;align-items:center;gap:10px"><span class="dot" style="background:${COLORS[k]}"></span>${esc(CATALOG[k].label)}: ${esc(short(k))}
         ${s.items ? `<span class="mut" style="font-size:14px;font-weight:400;font-family:Inter,sans-serif">${items.length} ${items.length === 1 ? "artista" : "artistas"}</span>` : ""}</h2>
       ${s.step ? `<div class="netload" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span>${esc(s.step)}</div>` : ""}
       ${s.err ? `<div class="card" style="padding:12px 16px;border-color:#7A3B3B">${esc(s.err)} <button class="ghost" data-act="resretry">Reintentar</button></div>` : ""}
       ${s.notes.map((t) => `<p class="mut" style="margin:0;font-size:13px">${esc(t)}</p>`).join("")}${knownNote(hid)}
-      ${items.length ? `<div class="grid">${items.slice(0, max).map((x) => resCard(x, k)).join("")}</div>` : s.items && !s.err ? '<p class="mut" style="margin:0">No salió ningún artista con este criterio.</p>' : ""}
-      ${items.length > max ? `<p class="mut" style="margin:0;font-size:13px">Se muestran ${max} de ${items.length}.</p>` : ""}</div>`;
+      ${items.length ? `<div class="grid">${items.map((x) => resCard(x, k)).join("")}</div>` : s.items && !s.err ? '<p class="mut" style="margin:0">No salió ningún artista con este criterio.</p>' : ""}</div>`;
   }).join("") || '<p class="mut" style="margin:0">Sumá al menos un criterio en Buscar.</p>';
 }
 
@@ -974,8 +1161,8 @@ function vPrefs() {
       <button class="sw ${S.hideKnown ? "on" : ""}" role="switch" aria-checked="${S.hideKnown}" aria-label="Ocultar artistas que ya marqué como conocidos" data-act="known"><span></span></button>
       <div><div style="font-weight:600">Ocultar lo que ya conozco</div><div class="mut" style="font-size:13px">No recomendar los artistas que marqué con «Ya lo conozco».</div></div></div>
     <div class="card" style="border-radius:16px;padding:18px;display:flex;align-items:center;gap:14px">
-      <button class="sw ${S.useFavs ? "on" : ""}" role="switch" aria-checked="${S.useFavs}" aria-label="Usar mis favoritos en Gusto" data-act="ufav"><span></span></button>
-      <div><div style="font-weight:600">Usar mis favoritos en «Gusto»</div><div class="mut" style="font-size:13px">Los ${FAV_MAX} favoritos más recientes se suman a los artistas que escribís en Gusto, para buscar parecidos.</div></div></div>
+      <button class="sw ${S.useFavs ? "on" : ""}" role="switch" aria-checked="${S.useFavs}" aria-label="Usar mis favoritos en Artistas" data-act="ufav"><span></span></button>
+      <div><div style="font-weight:600">Usar mis favoritos en «Artistas»</div><div class="mut" style="font-size:13px">Los ${FAV_MAX} favoritos más recientes se suman a los artistas que escribís en el criterio «Artistas», para buscar parecidos.</div></div></div>
     <div class="card col" style="border-radius:16px;padding:18px;gap:12px"><h2 style="font-size:16px;font-family:inherit">Mis artistas</h2>
       <p class="mut" style="margin:0;font-size:13px">Se guardan en este dispositivo. Los marcás desde los resultados o la Red de músicos.</p>
       <div style="display:flex;flex-wrap:wrap;gap:20px">${libBox("fav", "★ Favoritos", "Todavía no marcaste favoritos.")}${libBox("known", "✓ Ya los conozco", "Todavía no marcaste ninguno.")}</div></div>
@@ -1005,7 +1192,10 @@ document.addEventListener("click", (e) => {
     case "addc": set({ criteria: [...S.criteria, k] }); break;
     case "mode": set({ mode: k }); break;
     case "tab": set({ tab: k }); break;
-    case "more": RES.show += 30; paintRes(); break;
+    case "up": case "down": { const i = S.criteria.indexOf(k), j = i + (b.dataset.act === "up" ? -1 : 1); if (i < 0 || j < 0 || j >= S.criteria.length) break;
+      const c = [...S.criteria]; [c[i], c[j]] = [c[j], c[i]]; set({ criteria: c }); const f = document.querySelector(`[data-act="${b.dataset.act}"][data-k="${k}"]`); if (f && !f.disabled) f.focus(); break; }
+    case "pkopen": PK.open = PK.open === k ? "" : k; PK.f = ""; set({}); if (PK.open) { const f = document.querySelector(`[data-pkf="${k}"]`); if (f) f.focus(); } break;
+    case "pkrm": pkToggle(k, b.dataset.v, false); break;
     case "plat": set({ platform: k }); break;
     case "known": set({ hideKnown: !S.hideKnown }); break;
     case "lmode": set({ listen: k }); break;
@@ -1026,6 +1216,31 @@ document.addEventListener("click", (e) => {
 function repaintLib() { if (S.screen === "results") paintRes(); else if (S.screen === "artist") paintNet(); else render(); }
 document.addEventListener("submit", (e) => { if (e.target.id !== "netForm") return; e.preventDefault(); NET.started = true; netSearch(document.getElementById("netQ").value, false); });
 document.addEventListener("change", (e) => { if (e.target.id === "region") set({ region: e.target.value }); });
+document.addEventListener("change", (e) => { const k = e.target.dataset && e.target.dataset.pk; if (k) pkToggle(k, e.target.value, e.target.checked); });
+document.addEventListener("input", (e) => { const k = e.target.dataset && e.target.dataset.pkf; if (k) { PK.f = e.target.value; const l = document.getElementById("pkl-" + k); if (l) l.innerHTML = pkList(k); } });
+// Reordenar criterios arrastrando la manija ⠿ (mouse y pantalla táctil, con eventos de puntero)
+const DRAG = { k: "", over: "", after: false };
+document.addEventListener("pointerdown", (e) => {
+  const h = e.target.closest("[data-drag]"); if (!h) return;
+  e.preventDefault(); DRAG.k = h.dataset.drag; DRAG.over = ""; try { h.setPointerCapture(e.pointerId); } catch (x) {}
+  const w = h.closest(".critw"); if (w) w.classList.add("dragging");
+});
+document.addEventListener("pointermove", (e) => {
+  if (!DRAG.k) return;
+  document.querySelectorAll(".critw").forEach((w) => w.classList.remove("drop-b", "drop-a"));
+  const el = document.elementFromPoint(e.clientX, e.clientY), w = el && el.closest(".critw");
+  if (!w || w.dataset.ck === DRAG.k) { DRAG.over = ""; return; }
+  const r = w.getBoundingClientRect(); DRAG.over = w.dataset.ck; DRAG.after = e.clientY > r.top + r.height / 2;
+  w.classList.add(DRAG.after ? "drop-a" : "drop-b");
+});
+const endDrag = () => {
+  if (!DRAG.k) return;
+  const { k, over, after } = DRAG; DRAG.k = "";
+  document.querySelectorAll(".critw").forEach((w) => w.classList.remove("drop-b", "drop-a", "dragging"));
+  if (!over) return;
+  const c = S.criteria.filter((x) => x !== k); c.splice(c.indexOf(over) + (after ? 1 : 0), 0, k); set({ criteria: c });
+};
+document.addEventListener("pointerup", endDrag); document.addEventListener("pointercancel", () => { DRAG.over = ""; endDrag(); });
 // Los valores de cada criterio se guardan al escribir, sin volver a pintar (así no se pierde el foco)
 const onCv = (e) => { const k = e.target.dataset && e.target.dataset.cv; if (!k) return; S.cv[k] = e.target.value; save(); if (k === "genero" && e.type === "change") set({}); };
 document.addEventListener("input", onCv); document.addEventListener("change", onCv);
