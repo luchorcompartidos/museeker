@@ -130,6 +130,8 @@ const CATALOG = {
 };
 // Idiomas: código ISO 639-3 (MusicBrainz) → [nombre, ítem de Wikidata]
 const LANGS = { spa: ["Castellano", "Q1321"], eng: ["Inglés", "Q1860"], por: ["Portugués", "Q5146"], fra: ["Francés", "Q150"], ita: ["Italiano", "Q652"] };
+// Países donde se habla cada idioma (ítems de Wikidata), para no traer gente que solo "habla" el idioma
+const LANG_C = { spa: "Q414 Q77 Q298 Q733 Q750 Q419 Q739 Q717 Q736 Q96 Q241 Q29 Q774 Q800 Q1183 Q786 Q783 Q792 Q811 Q804", eng: "Q30 Q145 Q16 Q408 Q27 Q664", por: "Q155 Q45", fra: "Q142 Q31", ita: "Q38" };
 // Países: nombre → [código ISO (MusicBrainz), ítem de Wikidata]
 const COUNTRIES = { Argentina: ["AR", "Q414"], Uruguay: ["UY", "Q77"], Chile: ["CL", "Q298"], Paraguay: ["PY", "Q733"], Bolivia: ["BO", "Q750"], Brasil: ["BR", "Q155"], "Perú": ["PE", "Q419"], Colombia: ["CO", "Q739"], Venezuela: ["VE", "Q717"], Ecuador: ["EC", "Q736"], "México": ["MX", "Q96"], Cuba: ["CU", "Q241"], "España": ["ES", "Q29"], "Estados Unidos": ["US", "Q30"], "Reino Unido": ["GB", "Q145"] };
 const LATAM = ["Argentina", "Uruguay", "Chile", "Paraguay", "Bolivia", "Brasil", "Perú", "Colombia", "Venezuela", "Ecuador", "México", "Cuba"];
@@ -236,16 +238,16 @@ async function cacheGet(k) {
 async function cachePut(k, v) { const d = await db(); if (!d) return; try { d.transaction("mb", "readwrite").objectStore("mb").put(v, k); } catch (e) {} }
 function mbQueue(url) {
   const run = async () => {
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       const wait = mbLast + MB_GAP - Date.now(); if (wait > 0) await sleep(wait);
       mbLast = Date.now();
       let r;
       try { r = await fetch(url, { headers: { Accept: "application/json" } }); }
-      catch (e) { if (i === 2) throw new Error("sin conexión"); await sleep(2000); continue; }
+      catch (e) { if (i === 4) throw new Error("sin conexión"); await sleep(2000); continue; }
       if (r.ok) return r.json();
       if (r.status === 404) throw new Error("no existe en MusicBrainz");
       if (r.status !== 503 && r.status !== 429) throw new Error("error " + r.status);
-      await sleep(2000 * (i + 1)); // MusicBrainz ocupado: esperar y reintentar
+      await sleep(3000 * (i + 1)); // MusicBrainz ocupado: esperar y reintentar
     }
     throw new Error("MusicBrainz está ocupado");
   };
@@ -433,10 +435,12 @@ const mbArtistDet = (a) => [TYPE_ES[a.type] || "", a.area && a.area.name || a.co
 const fmtN = (n) => Number(n).toLocaleString("es-AR");
 async function mbFirst(name) { const d = await mbFetch("artist?query=" + q(name) + "&limit=1", 7); return (d.artists || [])[0] || null; }
 function wdArtists(where, why) { // artistas con id de MusicBrainz en Wikidata, los más conocidos primero (más wikis)
-  return wdFetch(`SELECT DISTINCT ?a ?aLabel ?mbid ?l ?c WHERE { ${where} ?a wdt:P434 ?mbid; wikibase:sitelinks ?l. SERVICE wikibase:label { bd:serviceParam wikibase:language "es,en". } } ORDER BY DESC(?l) LIMIT 80`)
+  return wdFetch(`SELECT DISTINCT ?a ?aLabel ?mbid ?l ?c ?k WHERE { ${where} ?a wdt:P434 ?mbid; wikibase:sitelinks ?l. SERVICE wikibase:label { bd:serviceParam wikibase:language "es,en". } } ORDER BY DESC(?l) LIMIT 80`)
     .then((d) => (d.results && d.results.bindings || []).map((b) => ({ mbid: b.mbid.value, name: b.aLabel.value, wd: b.a.value, l: +b.l.value, c: b.c && b.c.value.split("/").pop(), why: typeof why === "function" ? why(b) : why }))
       .filter((x) => !/^Q\d+$/.test(x.name)));
 }
+// Solo músicos (ocupación que sea un tipo de músico) o grupos musicales
+const WD_MUS = "wdt:P106/wdt:P279* wd:Q639669.", WD_GRP = "wdt:P31/wdt:P279* wd:Q215380.";
 const QNAME = Object.fromEntries(Object.entries(COUNTRIES).map(([n, [, qid]]) => [qid, n]));
 // Cada constructor devuelve artistas { name, mbid?, det, why, src, pic? } y avisa el paso con step()
 const BUILD = {
@@ -445,7 +449,8 @@ const BUILD = {
     if (!names.length) { note("Escribí uno o más artistas que te gusten."); return out; }
     for (const n of names) {
       step(`Gusto: buscando «${n}» en MusicBrainz…`);
-      const a = await mbFirst(n); if (!a) { note(`No encontré «${n}» en MusicBrainz.`); continue; }
+      let a = null; try { a = await mbFirst(n); } catch (e) { note(`No pude buscar «${n}» en MusicBrainz (${e.message}).`); continue; }
+      if (!a) { note(`No encontré «${n}» en MusicBrainz.`); continue; }
       step(`Gusto: artistas parecidos a ${a.name} (ListenBrainz)…`);
       try { (await lbSimilar(a.id)).forEach((s) => out.push({ name: s.name, mbid: s.mbid, det: s.listens ? fmtN(s.listens) + " escuchas en ListenBrainz" : s.det || "", why: "Parecido a " + a.name, src: "ListenBrainz" })); }
       catch (e) { note(`No pude traer los parecidos a ${a.name} (${e.message}).`); }
@@ -479,7 +484,7 @@ const BUILD = {
     }
     if (cs.length) {
       step(`Procedencia: artistas de ${v.origen} en Wikidata…`);
-      try { (await wdArtists(`VALUES ?c { ${cs.map((c) => "wd:" + COUNTRIES[c][1]).join(" ")} } { ?a wdt:P27 ?c } UNION { ?a wdt:P495 ?c }`, (b) => "De " + (QNAME[b.c.value.split("/").pop()] || v.origen) + " (Wikidata)"))
+      try { (await wdArtists(`VALUES ?c { ${cs.map((c) => "wd:" + COUNTRIES[c][1]).join(" ")} } { ?a wdt:P27 ?c; ${WD_MUS} } UNION { ?a wdt:P495 ?c; ${WD_GRP} }`, (b) => "De " + (QNAME[b.c.value.split("/").pop()] || v.origen) + " (Wikidata)"))
         .forEach((x) => out.push({ ...x, det: x.l + " wikis", src: "Wikidata" })); }
       catch (e) {
         note(`Wikidata no respondió (${e.message}); uso MusicBrainz.`);
@@ -491,7 +496,8 @@ const BUILD = {
   async idioma(v, step, note) {
     const out = [], [lname, lq] = LANGS[v.idioma] || LANGS.spa;
     step(`Idioma: artistas que cantan en ${lname.toLowerCase()} (Wikidata)…`);
-    try { (await wdArtists(`{ ?a wdt:P1412 wd:${lq} } UNION { ?a wdt:P407 wd:${lq} }`, "Canta en " + lname.toLowerCase() + " (Wikidata)")).forEach((x) => out.push({ ...x, det: x.l + " wikis", src: "Wikidata" })); }
+    try { (await wdArtists(`VALUES ?c { ${LANG_C[v.idioma || "spa"].split(" ").map((x) => "wd:" + x).join(" ")} } { ?a wdt:P1412 wd:${lq}; wdt:P27 ?c; ${WD_MUS} BIND("p" AS ?k) } UNION { ?a wdt:P495 ?c; ${WD_GRP} BIND("g" AS ?k) }`,
+      (b) => b.k && b.k.value === "g" ? "Banda de " + (QNAME[b.c.value.split("/").pop()] || "un país donde se habla " + lname.toLowerCase()) + " (Wikidata)" : "Canta en " + lname.toLowerCase() + " (Wikidata)")).forEach((x) => out.push({ ...x, det: x.l + " wikis", src: "Wikidata" })); }
     catch (e) { note(`Wikidata no respondió (${e.message}).`); }
     step(`Idioma: discos en ${lname.toLowerCase()} (MusicBrainz)…`);
     try { const d = await mbFetch(`release?query=${q("lang:" + (v.idioma || "spa") + " AND primarytype:album")}&limit=80`, 7);
