@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="v0.0.13">
+<meta name="app-version" content="v0.0.14">
 <title>Museeker</title>
 <meta name="description" content="Descubrí artistas, discos y canciones encadenando criterios.">
 <meta name="theme-color" content="#15181D">
@@ -687,12 +687,19 @@ async function wdSearch(text) {
 // País Y género en una sola consulta de MusicBrainz (Procedencia o Idioma combinados con Género, sin artista de referencia)
 const ISO_ES = Object.fromEntries(Object.entries(COUNTRIES).map(([n, [iso]]) => [iso, n])), QID_ISO = Object.fromEntries(Object.values(COUNTRIES).map(([iso, qid]) => [qid, iso]));
 const genreTags = (v) => [...new Set(splitList(v.genero).slice(0, 4).flatMap((g) => { const k = genreOf(g); return [k ? k[1][0] : g.toLowerCase(), norm(g)]; }))];
-async function mbTagCountry(isos, v, why, lbl, step, note, st = 1) {
+async function mbTagCountry(isos, v, why, lbl, step, note, st = 1, qids = null) {
   const tags = genreTags(v); if (!tags.length || !isos.length) return [];
-  step(lbl + " con el género pedido (MusicBrainz)…");
-  try { const d = await mbFetch(`artist?query=${q("(" + isos.map((c) => "country:" + c).join(" OR ") + ") AND (" + tags.map((t) => 'tag:"' + t + '"').join(" OR ") + ")")}&limit=100`, 7);
-    return (d.artists || []).map((a) => ({ name: a.name, mbid: a.id, det: mbArtistDet(a), why: why(a), src: "MusicBrainz", st, ...mbX(a) })); }
-  catch (e) { note(`MusicBrainz no respondió (${e.message}).`); return []; }
+  step(lbl + " con el género pedido (MusicBrainz y Wikidata)…");
+  const qs = (qids || isos.map((i) => (Object.values(COUNTRIES).find(([x]) => x === i) || [])[1])).filter(Boolean).slice(0, 10);
+  const labels = [...new Set(splitList(v.genero).slice(0, 4).flatMap((g) => { const k = genreOf(g); return [k ? `"${k[1][0]}"@en` : "", `"${g.toLowerCase()}"@es`, k ? `"${k[0].toLowerCase()}"@es` : ""]; }).filter(Boolean))];
+  const mb = mbFetch(`artist?query=${q("(" + isos.map((c) => "country:" + c).join(" OR ") + ") AND (" + tags.map((t) => 'tag:"' + t + '"').join(" OR ") + ")")}&limit=100`, 7, 1, 5)
+    .then((d) => (d.artists || []).map((a) => ({ name: a.name, mbid: a.id, det: mbArtistDet(a), why: why(a.country), src: "MusicBrainz", st, ...mbX(a) })), (e) => { note(`MusicBrainz no respondió (${e.message}).`); return []; });
+  // Wikidata: el género o uno de sus subgéneros directos (rock → rock argentino), del país
+  const wd = qs.length && labels.length ? wdFetch(`SELECT DISTINCT ?a ?aLabel ?mbid ?l ?c WHERE { VALUES ?c { ${qs.map((x) => "wd:" + x).join(" ")} } VALUES ?gl { ${labels.join(" ")} } ?g rdfs:label ?gl.
+      ?a wdt:P136/wdt:P279? ?g; wdt:P27|wdt:P495 ?c; wdt:P434 ?mbid; wikibase:sitelinks ?l. SERVICE wikibase:label { bd:serviceParam wikibase:language "es,en,pt,mul". } } ORDER BY DESC(?l) LIMIT 150`)
+    .then((d) => ((d.results && d.results.bindings) || []).filter((b) => !/^Q\d+$/.test(b.aLabel.value)).map((b) => { const c = b.c.value.split("/").pop();
+      return { name: b.aLabel.value, mbid: b.mbid.value, l: +b.l.value, c, det: b.l.value + " wikis", why: why(QID_ISO[c]).replace("(MusicBrainz)", "(Wikidata)"), src: "Wikidata", st }; }), (e) => { note(`Wikidata no respondió (${e.message}).`); return []; }) : Promise.resolve([]);
+  return (await Promise.all([mb, wd])).flat();
 }
 // Cada constructor devuelve artistas { name, mbid?, det, why, src, pic?, st? }; st = fuerza del vínculo (0 a 1), para el % de coincidencia
 const BUILD = {
@@ -713,21 +720,20 @@ const BUILD = {
     }
     return out;
   },
-  async genero(v, step, note) {
+  async genero(v, step, note) { // solo cuando Género va sin anclas, países ni idioma (si no, filtra)
     const out = [], list = splitList(v.genero).slice(0, 4), dz = new Set();
     if (!list.length) { note("Escribí uno o más géneros."); return out; }
-    for (const g of list) {
+    step("Género: artistas en MusicBrainz y Deezer…");
+    await Promise.all(list.flatMap((g) => {
       const known = genreOf(g), [tag, dzId] = known ? known[1] : [g.toLowerCase(), 0], label = known ? known[0] : g;
-      step(`Género: artistas con la etiqueta «${tag}» en MusicBrainz…`);
       const tq = [...new Set([tag, norm(g)])].map((t) => 'tag:"' + t + '"').join(" OR ");
-      try { const d = await mbFetch(`artist?query=${q(tq)}&limit=${v.plan && v.plan.wide ? 50 : 25}`, 7); (d.artists || []).forEach((a) => out.push({ name: a.name, mbid: a.id, det: mbArtistDet(a), why: "Etiqueta «" + label + "» en MusicBrainz", src: "MusicBrainz", ...mbX(a) })); }
-      catch (e) { note(`MusicBrainz no respondió para «${label}» (${e.message}).`); }
-      if (dzId && !dz.has(dzId)) {
-        dz.add(dzId); step(`Género: los más escuchados de «${label}» en Deezer…`);
-        try { const d = await dzFetch(`genre/${dzId}/artists?limit=25`); (d.data || []).forEach((a) => out.push({ name: a.name, det: "", why: "Género «" + label + "» en Deezer", src: "Deezer", pic: a.picture_medium || a.picture })); }
-        catch (e) { note(`Deezer no respondió para «${label}» (${e.message}).`); }
-      }
-    }
+      const jobs = [mbFetch(`artist?query=${q(tq)}&limit=25`, 7, 1, 5).then((d) => (d.artists || []).forEach((a) => out.push({ name: a.name, mbid: a.id, det: mbArtistDet(a), why: "Etiqueta «" + label + "» en MusicBrainz", src: "MusicBrainz", ...mbX(a) })),
+        (e) => note(`MusicBrainz no respondió para «${label}» (${e.message}).`))];
+      if (dzId && !dz.has(dzId)) { dz.add(dzId);
+        jobs.push(dzFetch(`genre/${dzId}/artists?limit=25`).then((d) => (d.data || []).forEach((a) => out.push({ name: a.name, det: "", why: "Género «" + label + "» en Deezer", src: "Deezer", pic: a.picture_medium || a.picture })),
+          (e) => note(`Deezer no respondió para «${label}» (${e.message}).`))); }
+      return jobs;
+    }));
     return out;
   },
   async origen(v, step, note) {
@@ -748,13 +754,14 @@ const BUILD = {
     // Países (v0.0.12): nunca se traen «todos los artistas de un país» (era lo más lento y lo menos útil).
     // Con Artistas, Red o Texto libre, los países solo filtran (no llega acá). Sin ellos, va con Género: una sola
     // consulta a MusicBrainz con país Y género, que trae justo lo que se busca.
-    if (cs.length && !(v.plan && v.plan.anchor)) out.push(...await mbTagCountry(cs.map((c) => COUNTRIES[c][0]), v, (a) => "De " + (ISO_ES[a.country] || lbl) + " y con el género pedido (MusicBrainz)", "Procedencia: artistas de " + lbl, step, note));
+    if (cs.length && !(v.plan && v.plan.anchor)) out.push(...await mbTagCountry(cs.map((c) => COUNTRIES[c][0]), v, (cc) => "De " + (ISO_ES[cc] || lbl) + " y con el género pedido (MusicBrainz)", "Procedencia: artistas de " + lbl, step, note));
     return out;
   },
   async idioma(v, step, note) { // solo llega sin Artistas, Red, Texto libre ni países: va con Género, por los países donde se habla
     const codes = langsOf(v.idioma), names = codes.map(langName), lbl = (names.length > 3 ? names.slice(0, 3).join(", ") + ` y ${names.length - 3} más` : names.join(", ")).toLowerCase();
     const isos = [...new Set(codes.flatMap((c) => LANG_C[c].split(" ").slice(0, 6)).map((qid) => QID_ISO[qid]).filter(Boolean))].slice(0, 20);
-    return isos.length ? mbTagCountry(isos, v, (a) => "De " + (ISO_ES[a.country] || "un país") + ", donde se habla " + lbl + ", y con el género pedido (MusicBrainz)", "Idioma: artistas de países donde se habla " + lbl, step, note, 0.7) : [];
+    const qids = [...new Set(codes.flatMap((c) => LANG_C[c].split(" ").slice(0, 6)))].slice(0, 10);
+    return isos.length ? mbTagCountry(isos, v, (cc) => "De " + (ISO_ES[cc] || "un país") + ", donde se habla " + lbl + ", y con el género pedido (MusicBrainz)", "Idioma: artistas de países donde se habla " + lbl, step, note, 0.7, qids) : [];
   },
   async red(v, step, note, ref) {
     const out = [], name = String(v.red || "").trim();
@@ -894,14 +901,15 @@ const sigOf = () => JSON.stringify([S.criteria, S.criteria.map((k) => k === "ori
 // ===== Plan de búsqueda (v0.0.12) =====
 // Artistas, Red y Texto libre arman la lista de candidatos («anclas»). Si hay alguna, Género, Procedencia (países) e Idioma
 // solo filtran: no se traen listas genéricas («todo el rock», «todos los de Islandia»), que eran lo más lento y lo menos útil.
-// Sin anclas, Género arma la lista y Procedencia o Idioma la acotan con una consulta de país Y género.
+// Sin anclas, Procedencia (o Idioma, por los países donde se habla) trae artistas de país Y género, y Género filtra.
+// Género solo, sin nada más, arma su propia lista.
 // Regla: Procedencia e Idioma nunca se buscan solos (ni los dos juntos): necesitan Artistas, Género, Red o Texto libre.
 const ANCHORS = ["gusto", "red", "libre"];
 function planOf(ks) {
   const anchor = ks.some((k) => ANCHORS.includes(k)), countries = ks.includes("origen") && countriesOf(S.cv.origen).length > 0;
-  const role = (k) => k === "genero" ? (anchor ? "filter" : "gen") : k === "idioma" ? (anchor || countries ? "filter" : "gen")
+  const role = (k) => k === "genero" ? (anchor || countries || ks.includes("idioma") ? "filter" : "gen") : k === "idioma" ? (anchor || countries ? "filter" : "gen")
     : k === "origen" ? (anchor && !String(S.cv.lugar || "").trim() ? "filter" : "gen") : "gen";
-  return { anchor, role, wide: !anchor && ks.some((k) => k === "origen" || k === "idioma") };
+  return { anchor, role };
 }
 function ruleMsg(ks) {
   if (ks.length && !ks.some((k) => ANCHORS.includes(k) || k === "genero"))
