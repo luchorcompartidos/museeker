@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="v0.0.12">
+<meta name="app-version" content="v0.0.13">
 <title>Museeker</title>
 <meta name="description" content="Descubrí artistas, discos y canciones encadenando criterios.">
 <meta name="theme-color" content="#15181D">
@@ -441,17 +441,17 @@ async function cachePut(k, v) { const d = await db(); if (!d) return; try { d.tr
 // con esperas fijas de 3, 6 y 9 s salía una consulta cada ~20 s). Ante un 503 se alarga la pausa entre consultas
 // (hasta 6 s) y se reintenta enseguida; con cada respuesta buena se vuelve de a poco a 1,1 s.
 const mbQ = []; let mbBusy = false, mbGap = MB_GAP, mbSeq = 0;
-function mbQueue(url, pri = 1) {
-  return new Promise((res, rej) => { mbQ.push({ url, pri, res, rej, n: mbSeq++ }); mbQ.sort((a, b) => a.pri - b.pri || a.n - b.n); mbPump(); });
+function mbQueue(url, pri = 1, tries = 10) {
+  return new Promise((res, rej) => { mbQ.push({ url, pri, tries, res, rej, n: mbSeq++ }); mbQ.sort((a, b) => a.pri - b.pri || a.n - b.n); mbPump(); });
 }
 async function mbPump() {
   if (mbBusy) return; mbBusy = true;
-  while (mbQ.length) { const j = mbQ.shift(); try { j.res(await mbRun(j.url)); } catch (e) { j.rej(e); } }
+  while (mbQ.length) { const j = mbQ.shift(); try { j.res(await mbRun(j.url, j.tries)); } catch (e) { j.rej(e); } }
   mbBusy = false;
 }
-async function mbRun(url) {
+async function mbRun(url, tries) {
   let net = 0;
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < tries; i++) {
     const wait = mbLast + mbGap - Date.now(); if (wait > 0) await sleep(wait);
     mbLast = Date.now();
     let r;
@@ -464,13 +464,13 @@ async function mbRun(url) {
   }
   throw new Error("MusicBrainz está ocupado");
 }
-function mbFetch(path, ttlDays = 30, pri = 1) {
+function mbFetch(path, ttlDays = 30, pri = 1, tries = 10) {
   const url = MB + path + (path.includes("?") ? "&" : "?") + "fmt=json";
   if (memo.has(url)) return memo.get(url);
   const p = (async () => {
     const hit = await cacheGet(url);
     if (hit && Date.now() - hit.t < ttlDays * DAY) return hit.d;
-    try { const d = await mbQueue(url, pri); cachePut(url, { t: Date.now(), d }); return d; }
+    try { const d = await mbQueue(url, pri, tries); cachePut(url, { t: Date.now(), d }); return d; }
     catch (e) { if (hit) return hit.d; throw e; }
   })();
   memo.set(url, p); p.catch(() => memo.delete(url));
@@ -972,21 +972,26 @@ async function crossFacts(g) { // una consulta a Wikidata por cada 50 artistas: 
     done++; if (g === RES.gen) { c.step = `Cruzando criterios: ${done} de ${Math.ceil(ids.length / 50)} consultas a Wikidata…`; paintRes(); } } };
   await Promise.all([worker(), worker(), worker()]);
   if (g !== RES.gen) return;
+  // Los resultados se muestran ya con los datos de Wikidata; MusicBrainz completa después, sin frenarlos (v0.0.12):
+  // desde el navegador suele estar ocupado y una sola consulta podía demorar el cruce casi un minuto.
+  c.facts = facts; c.secs = Math.round((Date.now() - RES.t0) / 1000);
+  if (fails) c.notes.push(fails === Math.ceil(ids.length / 50) ? "Wikidata no respondió: los criterios se cruzan solo por las listas de cada uno." : `Wikidata no respondió para parte de los artistas (${fails} consultas).`);
+  if (list.length > FACTS_MAX) c.notes.push(`Se revisaron con datos los ${FACTS_MAX} candidatos más prometedores de ${list.length}.`);
   // MusicBrainz: país y etiquetas de los que no los tienen (Wikidata a veces no tiene el país de una banda), de a 100 ids por consulta
   const byId = new Map(list.map((o) => [o.mbid, o]));
   const miss = ids.filter((id) => { const o = byId.get(id), f = facts.get(id); return !MBX.has(id) && (!o.cc || !(o.tags && o.tags.length) || !(f && f.cs.length)); });
-  for (let i = 0; i < miss.length; i += 100) {
+  let mbFail = 0;
+  for (let i = 0; i < miss.length; i += 50) {
     if (g !== RES.gen) return;
-    c.step = `Cruzando criterios: país y etiquetas en MusicBrainz (${Math.min(i + 100, miss.length)} de ${miss.length})…`; paintRes();
-    try { const d = await mbFetch("artist?query=" + q(miss.slice(i, i + 100).map((x) => 'arid:"' + x + '"').join(" OR ")) + "&limit=100", 14);
+    c.step = `Completando país y etiquetas de ${miss.length} artistas en MusicBrainz (${Math.min(i + 50, miss.length)} de ${miss.length}); los resultados de abajo ya se pueden ver y pueden sumar alguno…`; paintRes();
+    try { const d = await mbFetch("artist?query=" + q(miss.slice(i, i + 50).map((x) => 'arid:"' + x + '"').join(" OR ")) + "&limit=100", 14, 2, 4);
       for (const a of d.artists || []) { const o = byId.get(a.id); if (!o) continue; const x = mbX(a); MBX.set(a.id, x); }
-      miss.slice(i, i + 100).forEach((id) => { if (!MBX.has(id)) MBX.set(id, { cc: "", tags: [] }); }); // sin datos: no se vuelve a pedir
-    } catch (e) { c.notes.push("MusicBrainz no respondió para parte de los datos de país y etiquetas."); }
+      miss.slice(i, i + 50).forEach((id) => { if (!MBX.has(id)) MBX.set(id, { cc: "", tags: [] }); }); // sin datos: no se vuelve a pedir
+    } catch (e) { mbFail++; }
   }
   if (g !== RES.gen) return;
-  if (fails) c.notes.push(fails === Math.ceil(ids.length / 50) ? "Wikidata no respondió: los criterios se cruzan solo por las listas de cada uno." : `Wikidata no respondió para parte de los artistas (${fails} consultas).`);
-  if (list.length > FACTS_MAX) c.notes.push(`Se revisaron con datos los ${FACTS_MAX} candidatos más prometedores de ${list.length}.`);
-  c.facts = facts; c.step = ""; c.secs = Math.round((Date.now() - RES.t0) / 1000); paintRes();
+  if (mbFail) c.notes.push("MusicBrainz estaba ocupado y no completó el país y las etiquetas de algunos artistas: puede faltar alguno. Probá «Buscar» de nuevo en un rato (lo que ya se trajo queda guardado).");
+  c.step = ""; paintRes();
 }
 const tagsOf = (o, f) => [...new Set([...(o.tags || []), ...((f && f.gs) || [])])];
 const gRefs = () => [...RES.refs.values()].filter((r) => r.from.includes("gusto"));
@@ -1095,7 +1100,7 @@ function paintComb() {
     extra = `<p style="margin:0">Ningún artista cumple los ${n} criterios a la vez. Estos son los que cumplen más (${best} de ${n}); probá con «Que cumpla alguno» o sacá un criterio.</p>`; }
   const cnt = `<span class="mut" style="font-size:14px;font-weight:400;font-family:Inter,sans-serif">${list.length} ${list.length === 1 ? "artista" : "artistas"}${c.secs != null ? ` · listo en ${c.secs} s` : ""}</span>`;
   const how = n > 1 ? `<p class="mut" style="margin:0;font-size:13px">% de coincidencia: cada criterio pesa según su lugar en la cadena (${S.criteria.map((k, i) => CATALOG[k].label + " " + weightOf(i, n)).join(", ")}) y suma según qué tan fuerte es el vínculo: un parecido de los primeros de ListenBrainz suma más que uno del final (y compartir géneros con el de referencia suma menos que ser parecido), «canta en el idioma» más que «es de un país donde se habla», y en Género cuenta cuántos de los géneros pedidos tiene.</p>` : "";
-  return `<div class="col" style="gap:12px"><div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:10px">${head}${c.step ? "" : cnt}</div>
+  return `<div class="col" style="gap:12px"><div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:10px">${head}${c.facts ? cnt : ""}</div>
     ${c.step ? `<div class="netload" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span>${esc(c.step)}</div>` : ""}
     ${notes.map((t) => `<p class="mut" style="margin:0;font-size:13px">${esc(t)}</p>`).join("")}${knownNote(hid)}${extra}${list.length ? how : ""}
     ${list.length ? `<div class="grid">${list.map((x) => combCard(x, n)).join("")}</div>` : c.step ? "" : '<p class="mut" style="margin:0">No salió ningún artista con estos criterios.</p>'}</div>`;
